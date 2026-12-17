@@ -1,35 +1,33 @@
 ANDROID_HOME ?= $(HOME)/android-sdk
 PLATFORM ?= android-35
 BUILD_TOOLS ?= 35.0.0
-PACKAGE := com.benfreedomwalker.kermy
-SRC := $(shell find app/src/main/java -name '*.java')
 OUT := build
 TOOLS := $(ANDROID_HOME)/build-tools/$(BUILD_TOOLS)
 ANDROID_JAR := $(ANDROID_HOME)/platforms/$(PLATFORM)/android.jar
 DEBUG_KEYSTORE := $(HOME)/.android/debug.keystore
+SRC := $(shell find app/src/main/java -name '*.java')
 
 .PHONY: all clean install
-all: $(OUT)/Kermy.apk
+.ONESHELL:
+.SHELLFLAGS := -eu -c
 
-$(OUT)/classes.dex: $(SRC)
+all:
+	@trap 'status=$$?; if [ "$$status" -eq 0 ]; then printf "\\n\\033[32m[BUILD SUCCESS]\\033[0m APK: %s/Kermy.apk\\n" "$(OUT)"; else printf "\\n\\033[31m[BUILD FAILED]\\033[0m Exit code: %s\\n" "$$status" >&2; fi' EXIT
 	mkdir -p $(OUT)/classes
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -d $(OUT)/classes $(SRC)
 	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --output $(OUT) $$(find $(OUT)/classes -name '*.class')
-	touch $@
-
-$(DEBUG_KEYSTORE):
 	mkdir -p $(HOME)/.android
-	keytool -genkeypair -v -keystore $@ -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-
-$(OUT)/Kermy.apk: app/src/main/AndroidManifest.xml $(OUT)/classes.dex $(DEBUG_KEYSTORE)
+	if [ ! -f "$(DEBUG_KEYSTORE)" ]; then
+		keytool -genkeypair -v -keystore "$(DEBUG_KEYSTORE)" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+	fi
 	$(TOOLS)/aapt2 link -o $(OUT)/base.apk -I $(ANDROID_JAR) --manifest app/src/main/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 35
 	cd $(OUT) && zip -q -u base.apk classes.dex
-	$(TOOLS)/zipalign -f 4 $(OUT)/base.apk $@
-	$(TOOLS)/apksigner sign --ks $(DEBUG_KEYSTORE) --ks-pass pass:android --key-pass pass:android $@
-	$(TOOLS)/apksigner verify $@
+	$(TOOLS)/zipalign -f 4 $(OUT)/base.apk $(OUT)/Kermy.apk
+	$(TOOLS)/apksigner sign --ks $(DEBUG_KEYSTORE) --ks-pass pass:android --key-pass pass:android $(OUT)/Kermy.apk
+	$(TOOLS)/apksigner verify $(OUT)/Kermy.apk
 
-install: $(OUT)/Kermy.apk
-	adb install -r $<
+install: all
+	adb install -r $(OUT)/Kermy.apk
 
 clean:
 	rm -rf $(OUT)
