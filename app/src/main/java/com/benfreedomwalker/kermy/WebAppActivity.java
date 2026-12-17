@@ -84,24 +84,6 @@ public class WebAppActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
         root.setPadding(dp(8), dp(6), dp(8), dp(4));
-        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-            @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
-                int top = insets.getSystemWindowInsetTop();
-                int bottom = insets.getSystemWindowInsetBottom();
-                int left = insets.getSystemWindowInsetLeft();
-                int right = insets.getSystemWindowInsetRight();
-                if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
-                    android.view.DisplayCutout cutout = insets.getDisplayCutout();
-                    top = Math.max(top, cutout.getSafeInsetTop());
-                    bottom = Math.max(bottom, cutout.getSafeInsetBottom());
-                    left = Math.max(left, cutout.getSafeInsetLeft());
-                    right = Math.max(right, cutout.getSafeInsetRight());
-                }
-                view.setPadding(dp(8) + left, dp(6) + top, dp(8) + right, dp(4) + bottom);
-                return insets;
-            }
-        });
-
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
