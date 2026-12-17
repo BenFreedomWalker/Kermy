@@ -598,14 +598,6 @@ public class MainActivity extends Activity {
             }
         });
         panel.addView(create);
-        TextView export = text("⇧    Export WebApps", 16, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
-        export.setGravity(Gravity.CENTER_VERTICAL); export.setPadding(dp(22), dp(17), dp(18), dp(17));
-        export.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); exportApps(); } });
-        panel.addView(export);
-        TextView importItem = text("⇩    Import WebApps", 16, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
-        importItem.setGravity(Gravity.CENTER_VERTICAL); importItem.setPadding(dp(22), dp(17), dp(18), dp(17));
-        importItem.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); importApps(); } });
-        panel.addView(importItem);
         TextView settings = text("⚙    Settings", 16, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
         settings.setGravity(Gravity.CENTER_VERTICAL);
         settings.setPadding(dp(22), dp(17), dp(18), dp(17));
