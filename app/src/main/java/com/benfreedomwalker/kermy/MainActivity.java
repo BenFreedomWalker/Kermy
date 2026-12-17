@@ -3,6 +3,7 @@ package com.benfreedomwalker.kermy;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.widget.PopupMenu;
+import android.widget.PopupWindow;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -46,7 +47,8 @@ public class MainActivity extends Activity {
     private static final String KEY_APPS = "items";
     private static final int PICK_ICON = 4102;
     private LinearLayout appList;
-    private EditText appFilter;
+    private EditText browserSearch;
+    private PopupWindow drawer;
     private boolean gridMode = true;
     private String pendingIconPath;
     private ImageView iconPreview;
@@ -78,12 +80,12 @@ public class MainActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(16), dp(18), dp(12));
+        root.setPadding(0, dp(16), 0, dp(12));
         root.setBackgroundColor(Color.rgb(250,250,250));
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
-                view.setPadding(dp(18)+insets.getSystemWindowInsetLeft(), dp(16)+insets.getSystemWindowInsetTop(),
-                    dp(18)+insets.getSystemWindowInsetRight(), dp(12)+insets.getSystemWindowInsetBottom());
+                view.setPadding(insets.getSystemWindowInsetLeft(), dp(16)+insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), dp(12)+insets.getSystemWindowInsetBottom());
                 return insets;
             }
         });
@@ -93,11 +95,11 @@ public class MainActivity extends Activity {
         TextView title = text("Kermy", 27, Color.rgb(25,25,25));
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView settings = text("⚙", 24, Color.DKGRAY);
-        settings.setGravity(Gravity.CENTER);
-        settings.setPadding(dp(12), dp(6), dp(8), dp(6));
-        settings.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showSettings(); } });
-        top.addView(settings);
+        TextView menuButton = text("☰", 25, Color.DKGRAY);
+        menuButton.setGravity(Gravity.CENTER);
+        menuButton.setPadding(dp(12), dp(6), dp(8), dp(6));
+        menuButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showDrawer(); } });
+        top.addView(menuButton);
         root.addView(top);
         root.addView(text("Your websites, as apps.", 14, Color.DKGRAY));
 
@@ -109,7 +111,7 @@ public class MainActivity extends Activity {
         searchRowLp.topMargin = dp(14);
         root.addView(searchRow, searchRowLp);
 
-        final EditText browserSearch = new EditText(this);
+        browserSearch = new EditText(this);
         browserSearch.setSingleLine(true);
         browserSearch.setTextSize(15);
         browserSearch.setHint("Search the web or enter an address");
@@ -133,6 +135,11 @@ public class MainActivity extends Activity {
             }
         };
         searchGo.setOnClickListener(launchSearch);
+        browserSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { renderApps(); }
+            @Override public void afterTextChanged(Editable value) {}
+        });
         browserSearch.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override public boolean onEditorAction(TextView view, int actionId, android.view.KeyEvent event) {
                 if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_GO ||
@@ -166,21 +173,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(-1, -2);
         headerLp.topMargin = dp(22); headerLp.bottomMargin = dp(12);
         root.addView(header, headerLp);
-
-        appFilter = new EditText(this);
-        appFilter.setSingleLine(true);
-        appFilter.setTextSize(14);
-        appFilter.setHint("Filter WebApps…");
-        appFilter.setBackground(shape(Color.WHITE, 12));
-        appFilter.setPadding(dp(12), dp(8), dp(12), dp(8));
-        LinearLayout.LayoutParams filterLp = new LinearLayout.LayoutParams(-1, -2);
-        filterLp.bottomMargin = dp(10);
-        root.addView(appFilter, filterLp);
-        appFilter.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { renderApps(); }
-            @Override public void afterTextChanged(Editable value) {}
-        });
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -232,10 +224,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() { super.onResume(); if (appList != null) renderApps(); }
 
+    @Override public void onBackPressed() {
+        if (drawer != null && drawer.isShowing()) { drawer.dismiss(); return; }
+        super.onBackPressed();
+    }
+
     private void renderApps() {
         appList.removeAllViews();
         JSONArray all = apps();
-        String filter = appFilter == null ? "" : appFilter.getText().toString().trim().toLowerCase(java.util.Locale.US);
+        String filter = browserSearch == null ? "" : browserSearch.getText().toString().trim().toLowerCase(java.util.Locale.US);
         ArrayList<JSONObject> visible = new ArrayList<JSONObject>();
         ArrayList<Integer> originalIndices = new ArrayList<Integer>();
         for (int i = 0; i < all.length(); i++) {
@@ -275,7 +272,7 @@ public class MainActivity extends Activity {
                         ? makeAppView(visible.get(index), originalIndices.get(index).intValue(), true)
                         : new View(this);
                     LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, dp(112), 1f);
-                    cellLp.setMargins(dp(2), dp(4), dp(2), dp(8));
+                    cellLp.setMargins(0, dp(4), 0, dp(8));
                     line.addView(cell, cellLp);
                 }
                 grid.addView(line, new LinearLayout.LayoutParams(-1, -2));
@@ -570,34 +567,40 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showSettings() {
-        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(20), dp(10), dp(20), dp(4));
-        CheckBox blocker = new CheckBox(this); blocker.setText("Block ads and trackers");
-        blocker.setTextSize(16); blocker.setChecked(prefs().getBoolean("adblock_enabled", false));
-        blocker.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
-                prefs().edit().putBoolean("adblock_enabled", checked).commit();
+    private void showDrawer() {
+        if (drawer != null && drawer.isShowing()) { drawer.dismiss(); return; }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(0, dp(12), 0, dp(12));
+        panel.setBackgroundColor(Color.WHITE);
+        panel.setElevation(dp(14));
+        TextView heading = text("Kermy", 22, Color.BLACK);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setPadding(dp(22), dp(18), dp(18), dp(18));
+        panel.addView(heading);
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.rgb(232,232,232));
+        panel.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        TextView home = text("⌂    WebApps", 16, Color.rgb(35,35,35));
+        home.setGravity(Gravity.CENTER_VERTICAL);
+        home.setPadding(dp(22), dp(17), dp(18), dp(17));
+        home.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); } });
+        panel.addView(home);
+        TextView settings = text("⚙    Settings", 16, Color.rgb(35,35,35));
+        settings.setGravity(Gravity.CENTER_VERTICAL);
+        settings.setPadding(dp(22), dp(17), dp(18), dp(17));
+        settings.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                drawer.dismiss();
+                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
             }
         });
-        panel.addView(blocker);
-        TextView info = text("Uses downloadable hosts lists. Blocking applies inside Kermy WebApps.", 12, Color.GRAY);
-        LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(-1, -2); infoLp.topMargin = dp(4); panel.addView(info, infoLp);
-        new AlertDialog.Builder(this).setTitle("Settings").setView(panel)
-            .setNeutralButton("Update blocklists", new android.content.DialogInterface.OnClickListener() {
-                @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                    Blocker.update(MainActivity.this, new Runnable() { @Override public void run() { runOnUiThread(new Runnable() {
-                        @Override public void run() { Toast.makeText(MainActivity.this, "Ad blocklists updated", Toast.LENGTH_LONG).show(); }
-                    }); }});
-                    Toast.makeText(MainActivity.this, "Updating blocklists…", Toast.LENGTH_SHORT).show();
-                }
-            }).setNegativeButton("Close", null)
-            .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
-                @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                    prefs().edit().putBoolean("adblock_enabled", blocker.isChecked()).commit();
-                    Toast.makeText(MainActivity.this, blocker.isChecked() ? "Ad blocking enabled" : "Ad blocking disabled", Toast.LENGTH_SHORT).show();
-                }
-            }).show();
+        panel.addView(settings);
+        drawer = new PopupWindow(panel, dp(285), -1, true);
+        drawer.setBackgroundDrawable(shape(Color.WHITE, 0));
+        drawer.setOutsideTouchable(true);
+        drawer.setElevation(dp(16));
+        drawer.showAtLocation(getWindow().getDecorView(), Gravity.LEFT | Gravity.TOP, 0, 0);
     }
 
     private void openApp(String name, String url) {
