@@ -2,6 +2,11 @@ package com.benfreedomwalker.kermy;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.UUID;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -96,6 +101,85 @@ public class SettingsActivity extends Activity {
         out.flush(); out.getFD().sync(); out.close();
         if (file.exists() && !file.delete()) throw new Exception("Cannot replace WebApps file");
         if (!temp.renameTo(file)) throw new Exception("Cannot save WebApps file");
+    }
+
+    private void downloadMissingFavicons(final TextView button) {
+        button.setEnabled(false);
+        button.setText("Downloading favicons…");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                int saved = 0;
+                int failed = 0;
+                try {
+                    JSONArray apps = readApps();
+                    for (int i = 0; i < apps.length(); i++) {
+                        JSONObject item = apps.optJSONObject(i);
+                        if (item == null || !item.optString("customIcon", "").isEmpty()) continue;
+                        if (!item.optString("websiteIcon", "").isEmpty()) continue;
+                        String address = item.optString("url", "").trim();
+                        Bitmap bitmap = null;
+                        HttpURLConnection connection = null;
+                        try {
+                            URL page = new URL(address);
+                            URL iconUrl = new URL(page.getProtocol(), page.getHost(), page.getPort(), "/favicon.ico");
+                            connection = (HttpURLConnection) iconUrl.openConnection();
+                            connection.setConnectTimeout(8000);
+                            connection.setReadTimeout(8000);
+                            connection.setInstanceFollowRedirects(true);
+                            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                            InputStream stream = connection.getInputStream();
+                            bitmap = BitmapFactory.decodeStream(stream);
+                            stream.close();
+                        } catch (Exception ignored) {
+                        } finally {
+                            if (connection != null) connection.disconnect();
+                        }
+                        if (bitmap == null) {
+                            HttpURLConnection fallbackConnection = null;
+                            try {
+                                String host = new URL(address).getHost();
+                                URL fallback = new URL("https://www.google.com/s2/favicons?domain_url=" +
+                                    java.net.URLEncoder.encode(address, "UTF-8") + "&sz=128");
+                                fallbackConnection = (HttpURLConnection) fallback.openConnection();
+                                fallbackConnection.setConnectTimeout(8000);
+                                fallbackConnection.setReadTimeout(8000);
+                                fallbackConnection.setInstanceFollowRedirects(true);
+                                InputStream stream = fallbackConnection.getInputStream();
+                                bitmap = BitmapFactory.decodeStream(stream);
+                                stream.close();
+                            } catch (Exception ignored) {
+                            } finally {
+                                if (fallbackConnection != null) fallbackConnection.disconnect();
+                            }
+                        }
+                        if (bitmap == null) { failed++; continue; }
+                        try {
+                            File dir = new File(getFilesDir(), "icons");
+                            if (!dir.exists()) dir.mkdirs();
+                            String filename = "download_" + UUID.randomUUID().toString() + ".png";
+                            FileOutputStream iconOut = new FileOutputStream(new File(dir, filename));
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, iconOut);
+                            iconOut.flush();
+                            iconOut.close();
+                            item.put("websiteIcon", "icons/" + filename);
+                            saved++;
+                        } catch (Exception ignored) { failed++; }
+                    }
+                    writeApps(apps);
+                } catch (Exception ignored) { }
+                final int downloaded = saved;
+                final int notFound = failed;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        button.setEnabled(true);
+                        button.setText("Download missing favicons");
+                        Toast.makeText(SettingsActivity.this,
+                            "Downloaded " + downloaded + " icons" + (notFound > 0 ? ", " + notFound + " unavailable" : ""),
+                            Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "Kermy-Favicon-Download").start();
     }
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
@@ -249,6 +333,15 @@ public class SettingsActivity extends Activity {
             }
         });
         dataCard.addView(importApps);
+        View faviconDivider = new View(this);
+        faviconDivider.setBackgroundColor(dark ? Color.DKGRAY : Color.LTGRAY);
+        dataCard.addView(faviconDivider, new LinearLayout.LayoutParams(-1, dp(1)));
+        TextView downloadFavicons = text("Download missing favicons", 16, fg);
+        downloadFavicons.setPadding(0, dp(13), 0, dp(13));
+        downloadFavicons.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { downloadMissingFavicons(downloadFavicons); }
+        });
+        dataCard.addView(downloadFavicons);
         root.addView(dataCard);
 
         TextView appearance = text("APPEARANCE", 12, Color.GRAY);
