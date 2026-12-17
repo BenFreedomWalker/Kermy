@@ -231,13 +231,21 @@ public class MainActivity extends Activity {
         box.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View v) {
                 PopupMenu menu = new PopupMenu(MainActivity.this, v);
-                menu.getMenu().add("Edit").setOnMenuItemClickListener(item -> { showAppDialog(apps().optJSONObject(index), index); return true; });
-                menu.getMenu().add("Delete").setOnMenuItemClickListener(item -> {
-                    new AlertDialog.Builder(MainActivity.this).setTitle("Delete " + name + "?")
-                        .setMessage("This removes the WebApp from Kermy.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Delete", (dialog, which) -> deleteApp(index)).show();
-                    return true;
+                menu.getMenu().add("Edit").setOnMenuItemClickListener(new android.view.MenuItem.OnMenuItemClickListener() {
+                    @Override public boolean onMenuItemClick(android.view.MenuItem item) {
+                        showAppDialog(apps().optJSONObject(index), index); return true;
+                    }
+                });
+                menu.getMenu().add("Delete").setOnMenuItemClickListener(new android.view.MenuItem.OnMenuItemClickListener() {
+                    @Override public boolean onMenuItemClick(android.view.MenuItem item) {
+                        new AlertDialog.Builder(MainActivity.this).setTitle("Delete " + name + "?")
+                            .setMessage("This removes the WebApp from Kermy.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete", new android.content.DialogInterface.OnClickListener() {
+                                @Override public void onClick(android.content.DialogInterface dialog, int which) { deleteApp(index); }
+                            }).show();
+                        return true;
+                    }
                 });
                 menu.show(); return true;
             }
@@ -312,7 +320,13 @@ public class MainActivity extends Activity {
         appDialog = new AlertDialog.Builder(this).setTitle(existing == null ? "Create WebApp" : "Edit WebApp")
             .setView(fields).setNegativeButton("Cancel", null)
             .setPositiveButton(existing == null ? "Create" : "Save", null).create();
-        appDialog.setOnShowListener(dialog -> appDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> saveDialogApp()));
+        appDialog.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
+            @Override public void onShow(android.content.DialogInterface dialog) {
+                appDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { saveDialogApp(); }
+                });
+            }
+        });
         appDialog.show();
     }
 
