@@ -1,6 +1,8 @@
 package com.benfreedomwalker.kermy;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.view.View;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -130,6 +132,40 @@ public class SettingsActivity extends Activity {
             }
         });
         root.addView(blockCard);
+
+        TextView dataHeading = text("WEBAPP DATA", 12, Color.GRAY);
+        dataHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        sectionLp = new LinearLayout.LayoutParams(-1, -2);
+        sectionLp.topMargin = dp(24); sectionLp.bottomMargin = dp(10);
+        root.addView(dataHeading, sectionLp);
+        LinearLayout dataCard = new LinearLayout(this);
+        dataCard.setOrientation(LinearLayout.VERTICAL);
+        dataCard.setPadding(dp(16), dp(8), dp(16), dp(8));
+        dataCard.setBackground(shape(card, 16));
+        TextView exportApps = text("Export WebApps", 16, fg);
+        exportApps.setPadding(0, dp(13), 0, dp(13));
+        exportApps.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Intent intent = new Intent(SettingsActivity.this, MainActivity.class);
+                intent.setAction("com.benfreedomwalker.kermy.EXPORT_APPS");
+                startActivity(intent);
+            }
+        });
+        dataCard.addView(exportApps);
+        View dataDivider = new View(this);
+        dataDivider.setBackgroundColor(dark ? Color.DKGRAY : Color.LTGRAY);
+        dataCard.addView(dataDivider, new LinearLayout.LayoutParams(-1, dp(1)));
+        TextView importApps = text("Import WebApps", 16, fg);
+        importApps.setPadding(0, dp(13), 0, dp(13));
+        importApps.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Intent intent = new Intent(SettingsActivity.this, MainActivity.class);
+                intent.setAction("com.benfreedomwalker.kermy.IMPORT_APPS");
+                startActivity(intent);
+            }
+        });
+        dataCard.addView(importApps);
+        root.addView(dataCard);
 
         TextView appearance = text("APPEARANCE", 12, Color.GRAY);
         appearance.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
