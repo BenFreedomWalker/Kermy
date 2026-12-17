@@ -83,7 +83,14 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, dp(16), 0, dp(12));
-        root.setBackgroundColor(Color.rgb(250,250,250));
+        boolean darkMode = prefs().getBoolean("dark_mode", false);
+        int surface = darkMode ? Color.rgb(18,18,18) : Color.rgb(250,250,250);
+        int foreground = darkMode ? Color.WHITE : Color.rgb(35,35,35);
+        root.setBackgroundColor(surface);
+        getWindow().setStatusBarColor(surface);
+        getWindow().setNavigationBarColor(surface);
+        getWindow().getDecorView().setSystemUiVisibility(darkMode ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
                 view.setPadding(insets.getSystemWindowInsetLeft(), dp(16)+insets.getSystemWindowInsetTop(),
@@ -96,7 +103,7 @@ public class MainActivity extends Activity {
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView menuButton = text("☰", 25, Color.DKGRAY);
+        TextView menuButton = text("☰", 25, foreground);
         menuButton.setGravity(Gravity.CENTER);
         menuButton.setPadding(dp(12), dp(8), dp(12), dp(8));
         menuButton.setOnClickListener(new View.OnClickListener() {
@@ -107,9 +114,11 @@ public class MainActivity extends Activity {
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(10), 0, dp(10), 0);
-        searchRow.setBackground(shape(Color.WHITE, 14));
+        searchRow.setBackground(shape(darkMode ? Color.rgb(38,38,38) : Color.WHITE, 14));
         browserSearch = new EditText(this);
         browserSearch.setSingleLine(true);
+        browserSearch.setTextColor(foreground);
+        browserSearch.setHintTextColor(darkMode ? Color.LTGRAY : Color.GRAY);
         browserSearch.setTextSize(15);
         browserSearch.setHint("Search WebApps or the web");
         browserSearch.setBackgroundColor(Color.TRANSPARENT);
@@ -117,13 +126,13 @@ public class MainActivity extends Activity {
         browserSearch.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         browserSearch.setPadding(dp(3), dp(9), dp(3), dp(9));
         searchRow.addView(browserSearch, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView searchGo = text("↵", 22, Color.DKGRAY);
+        TextView searchGo = text("↵", 22, foreground);
         searchGo.setGravity(Gravity.CENTER);
         searchGo.setPadding(dp(8), dp(5), dp(3), dp(5));
         searchRow.addView(searchGo);
         toolbar.addView(searchRow, new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView viewMode = text(gridMode ? "☷" : "▦", 23, Color.DKGRAY);
+        TextView viewMode = text(gridMode ? "☷" : "▦", 23, foreground);
         viewMode.setGravity(Gravity.CENTER);
         viewMode.setPadding(dp(12), dp(8), dp(12), dp(8));
         viewMode.setOnClickListener(new View.OnClickListener() {
@@ -283,7 +292,7 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         box.setGravity(grid ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
-        if (!grid) { box.setPadding(dp(12), dp(10), dp(12), dp(10)); box.setBackground(shape(Color.WHITE, 15)); }
+        if (!grid) { box.setPadding(dp(12), dp(10), dp(12), dp(10)); box.setBackground(shape(prefs().getBoolean("dark_mode", false) ? Color.rgb(35,35,35) : Color.WHITE, 15)); }
         else box.setPadding(dp(2), dp(4), dp(2), dp(4));
 
         ImageView icon = new ImageView(this);
@@ -295,7 +304,7 @@ public class MainActivity extends Activity {
         if (!grid) iconLp.rightMargin = dp(13);
         box.addView(icon, iconLp);
 
-        TextView label = text(name, grid ? 12 : 15, Color.rgb(35,35,35));
+        TextView label = text(name, grid ? 12 : 15, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
         label.setGravity(grid ? Gravity.CENTER : Gravity.LEFT);
         label.setMaxLines(2); label.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (grid) {
@@ -565,21 +574,21 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(0, dp(12), 0, dp(12));
-        panel.setBackgroundColor(Color.WHITE);
+        panel.setBackgroundColor(prefs().getBoolean("dark_mode", false) ? Color.rgb(30,30,30) : Color.WHITE);
         panel.setElevation(dp(14));
-        TextView heading = text("Kermy", 22, Color.BLACK);
+        TextView heading = text("Kermy", 22, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.BLACK);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         heading.setPadding(dp(22), dp(18), dp(18), dp(18));
         panel.addView(heading);
         View divider = new View(this);
         divider.setBackgroundColor(Color.rgb(232,232,232));
         panel.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
-        TextView home = text("⌂    WebApps", 16, Color.rgb(35,35,35));
+        TextView home = text("⌂    WebApps", 16, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
         home.setGravity(Gravity.CENTER_VERTICAL);
         home.setPadding(dp(22), dp(17), dp(18), dp(17));
         home.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); } });
         panel.addView(home);
-        TextView create = text("＋    Create WebApp", 16, Color.rgb(35,35,35));
+        TextView create = text("＋    Create WebApp", 16, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
         create.setGravity(Gravity.CENTER_VERTICAL);
         create.setPadding(dp(22), dp(17), dp(18), dp(17));
         create.setOnClickListener(new View.OnClickListener() {
@@ -589,15 +598,15 @@ public class MainActivity extends Activity {
             }
         });
         panel.addView(create);
-        TextView export = text("⇧    Export WebApps", 16, Color.rgb(35,35,35));
+        TextView export = text("⇧    Export WebApps", 16, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
         export.setGravity(Gravity.CENTER_VERTICAL); export.setPadding(dp(22), dp(17), dp(18), dp(17));
         export.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); exportApps(); } });
         panel.addView(export);
-        TextView importItem = text("⇩    Import WebApps", 16, Color.rgb(35,35,35));
+        TextView importItem = text("⇩    Import WebApps", 16, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
         importItem.setGravity(Gravity.CENTER_VERTICAL); importItem.setPadding(dp(22), dp(17), dp(18), dp(17));
         importItem.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); importApps(); } });
         panel.addView(importItem);
-        TextView settings = text("⚙    Settings", 16, Color.rgb(35,35,35));
+        TextView settings = text("⚙    Settings", 16, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
         settings.setGravity(Gravity.CENTER_VERTICAL);
         settings.setPadding(dp(22), dp(17), dp(18), dp(17));
         settings.setOnClickListener(new View.OnClickListener() {
