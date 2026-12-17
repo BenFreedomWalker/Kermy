@@ -295,7 +295,12 @@ public class WebAppActivity extends Activity {
                 output = new FileOutputStream(new File(directory, cleanName));
                 copyStream(input, output);
             }
-            Toast.makeText(this, "Saved to Downloads: " + cleanName, Toast.LENGTH_LONG).show();
+            final String savedName = cleanName;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Toast.makeText(WebAppActivity.this, "Saved to Downloads: " + savedName, Toast.LENGTH_LONG).show();
+                }
+            });
         } finally {
             try { input.close(); } catch (Exception ignored) {}
         }
@@ -401,7 +406,12 @@ public class WebAppActivity extends Activity {
             }
             Toast.makeText(this, "Saved to Downloads: " + cleanName, Toast.LENGTH_LONG).show();
         } catch (Exception e) {
-            Toast.makeText(this, "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            final String failure = e.getMessage();
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Toast.makeText(WebAppActivity.this, "Download failed: " + failure, Toast.LENGTH_LONG).show();
+                }
+            });
         }
     }
 
