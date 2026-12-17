@@ -11,12 +11,14 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -32,6 +34,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.util.UUID;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final String KEY_APPS = "items";
@@ -44,6 +50,10 @@ public class MainActivity extends Activity {
     private EditText urlField;
     private AlertDialog appDialog;
     private int editingIndex = -1;
+    private final Handler iconHandler = new Handler();
+    private Runnable iconFetchTask;
+    private TextView iconStatus;
+    private String pendingWebsiteIconPath;
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
     private GradientDrawable shape(int color, int radius) {
@@ -170,19 +180,21 @@ public class MainActivity extends Activity {
             return;
         }
         if (gridMode) {
-            GridLayout grid = new GridLayout(this);
-            grid.setColumnCount(4);
-            grid.setAlignmentMode(GridLayout.ALIGN_BOUNDS);
-            grid.setUseDefaultMargins(false);
-            for (int i = 0; i < data.length(); i++) {
-                JSONObject item = data.optJSONObject(i);
-                if (item == null) continue;
-                View cell = makeAppView(item, i, true);
-                GridLayout.LayoutParams p = new GridLayout.LayoutParams(
-                    GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1, 1f));
-                p.width = 0; p.height = dp(112);
-                p.setMargins(dp(2), dp(4), dp(2), dp(8));
-                grid.addView(cell, p);
+            // Fixed four-column rows keep the first app anchored at the left edge.
+            LinearLayout grid = new LinearLayout(this);
+            grid.setOrientation(LinearLayout.VERTICAL);
+            int rows = (data.length() + 3) / 4;
+            for (int row = 0; row < rows; row++) {
+                LinearLayout line = new LinearLayout(this);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                for (int col = 0; col < 4; col++) {
+                    int index = row * 4 + col;
+                    View cell = index < data.length() ? makeAppView(data.optJSONObject(index), index, true) : new View(this);
+                    LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, dp(112), 1f);
+                    cellLp.setMargins(dp(2), dp(4), dp(2), dp(8));
+                    line.addView(cell, cellLp);
+                }
+                grid.addView(line, new LinearLayout.LayoutParams(-1, -2));
             }
             appList.addView(grid, new LinearLayout.LayoutParams(-1, -2));
         } else {
@@ -255,6 +267,7 @@ public class MainActivity extends Activity {
 
     private void loadIcon(ImageView view, JSONObject item) {
         String custom = item.optString("customIcon", "");
+        if (custom.isEmpty()) custom = item.optString("websiteIcon", "");
         try {
             if (!custom.isEmpty()) {
                 Bitmap b = BitmapFactory.decodeFile(new File(getFilesDir(), custom).getAbsolutePath());
@@ -290,6 +303,7 @@ public class MainActivity extends Activity {
     private void showAppDialog(JSONObject existing, int index) {
         editingIndex = index;
         pendingIconPath = existing == null ? null : existing.optString("customIcon", null);
+        pendingWebsiteIconPath = existing == null ? null : existing.optString("websiteIcon", null);
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(20), dp(8), dp(20), 0);
@@ -306,6 +320,17 @@ public class MainActivity extends Activity {
         fields.addView(iconPreview, previewLp);
         if (existing != null) loadIcon(iconPreview, existing);
         else iconPreview.setImageResource(android.R.drawable.sym_def_app_icon);
+        iconStatus = text("Enter a website address to find its icon", 12, Color.GRAY);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-1, -2);
+        statusLp.topMargin = dp(4);
+        fields.addView(iconStatus, statusLp);
+        urlField.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                scheduleWebsiteIconFetch(value.toString());
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
 
         Button choose = new Button(this); choose.setText("Choose custom icon");
         choose.setOnClickListener(new View.OnClickListener() {
@@ -330,6 +355,65 @@ public class MainActivity extends Activity {
         appDialog.show();
     }
 
+
+    private void scheduleWebsiteIconFetch(final String rawAddress) {
+        if (iconFetchTask != null) iconHandler.removeCallbacks(iconFetchTask);
+        final String address = rawAddress.trim();
+        if (address.length() < 5) return;
+        iconStatus.setText("Looking for website icon…");
+        iconStatus.setTextColor(Color.GRAY);
+        iconFetchTask = new Runnable() {
+            @Override public void run() { fetchWebsiteIcon(address); }
+        };
+        iconHandler.postDelayed(iconFetchTask, 900);
+    }
+
+    private void fetchWebsiteIcon(final String rawAddress) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Bitmap found = null;
+                try {
+                    String address = rawAddress.matches("(?i)^https?://.*") ? rawAddress : "https://" + rawAddress;
+                    URL page = new URL(address);
+                    HttpURLConnection connection = (HttpURLConnection) new URL(page.getProtocol(), page.getHost(), page.getPort(), "/favicon.ico").openConnection();
+                    connection.setConnectTimeout(7000);
+                    connection.setReadTimeout(7000);
+                    connection.setInstanceFollowRedirects(true);
+                    connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                    InputStream stream = connection.getInputStream();
+                    found = BitmapFactory.decodeStream(stream);
+                    stream.close();
+                    connection.disconnect();
+                } catch (Exception ignored) {}
+                final Bitmap result = found;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (urlField == null || !urlField.getText().toString().trim().equals(rawAddress)) return;
+                        if (result != null) {
+                            try {
+                                File dir = new File(getFilesDir(), "icons"); dir.mkdirs();
+                                String filename = "website_" + UUID.randomUUID().toString() + ".png";
+                                FileOutputStream out = new FileOutputStream(new File(dir, filename));
+                                result.compress(Bitmap.CompressFormat.PNG, 100, out);
+                                out.flush(); out.close();
+                                pendingWebsiteIconPath = "icons/" + filename;
+                                pendingIconPath = null;
+                                iconPreview.setImageBitmap(result);
+                                iconStatus.setText("✓ Website icon found");
+                                iconStatus.setTextColor(Color.rgb(35,145,65));
+                            } catch (Exception e) {
+                                iconStatus.setText("Couldn't save website icon");
+                            }
+                        } else {
+                            iconStatus.setText("No /favicon.ico found — try a custom icon");
+                            iconStatus.setTextColor(Color.GRAY);
+                        }
+                    }
+                });
+            }
+        }, "Kermy-Favicon").start();
+    }
+
     private void saveDialogApp() {
         String address = urlField.getText().toString().trim();
         if (address.isEmpty()) { urlField.setError("Enter a website URL"); return; }
@@ -342,8 +426,13 @@ public class MainActivity extends Activity {
         if (item == null) item = new JSONObject();
         try {
             item.put("name", label); item.put("url", address);
-            if (pendingIconPath != null) item.put("customIcon", pendingIconPath);
-            else if (editingIndex < 0) item.remove("customIcon");
+            if (pendingIconPath != null) {
+                item.put("customIcon", pendingIconPath);
+                item.remove("websiteIcon");
+            } else if (pendingWebsiteIconPath != null) {
+                item.put("websiteIcon", pendingWebsiteIconPath);
+                item.remove("customIcon");
+            }
             if (editingIndex < 0) data.put(item);
             saveApps(data); renderApps(); appDialog.dismiss();
         } catch (Exception ignored) {}
@@ -362,7 +451,10 @@ public class MainActivity extends Activity {
                 FileOutputStream out = new FileOutputStream(new File(dir, filename));
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out); out.flush(); out.close();
                 pendingIconPath = "icons/" + filename;
+                pendingWebsiteIconPath = null;
                 iconPreview.setImageBitmap(bitmap);
+                iconStatus.setText("✓ Custom icon selected");
+                iconStatus.setTextColor(Color.rgb(35,145,65));
                 Toast.makeText(this, "Custom icon ready — save to apply", Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
                 Toast.makeText(this, "Couldn't load that image", Toast.LENGTH_LONG).show();
@@ -374,7 +466,13 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(10), dp(20), dp(4));
         CheckBox blocker = new CheckBox(this); blocker.setText("Block ads and trackers");
-        blocker.setTextSize(16); blocker.setChecked(prefs().getBoolean("adblock_enabled", false)); panel.addView(blocker);
+        blocker.setTextSize(16); blocker.setChecked(prefs().getBoolean("adblock_enabled", false));
+        blocker.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
+                prefs().edit().putBoolean("adblock_enabled", checked).commit();
+            }
+        });
+        panel.addView(blocker);
         TextView info = text("Uses downloadable hosts lists. Blocking applies inside Kermy WebApps.", 12, Color.GRAY);
         LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(-1, -2); infoLp.topMargin = dp(4); panel.addView(info, infoLp);
         new AlertDialog.Builder(this).setTitle("Settings").setView(panel)
@@ -388,7 +486,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Close", null)
             .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
                 @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                    prefs().edit().putBoolean("adblock_enabled", blocker.isChecked()).apply();
+                    prefs().edit().putBoolean("adblock_enabled", blocker.isChecked()).commit();
                     Toast.makeText(MainActivity.this, blocker.isChecked() ? "Ad blocking enabled" : "Ad blocking disabled", Toast.LENGTH_SHORT).show();
                 }
             }).show();
