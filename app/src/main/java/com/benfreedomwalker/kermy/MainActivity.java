@@ -46,6 +46,8 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private static final String KEY_APPS = "items";
     private static final int PICK_ICON = 4102;
+    private static final int EXPORT_APPS = 4103;
+    private static final int IMPORT_APPS = 4104;
     private LinearLayout appList;
     private EditText browserSearch;
     private PopupWindow drawer;
@@ -532,6 +534,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+            if (requestCode == EXPORT_APPS) { exportToUri(data.getData()); return; }
+            if (requestCode == IMPORT_APPS) { importFromUri(data.getData()); return; }
+        }
         if (requestCode == PICK_ICON && resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
             try {
@@ -583,6 +589,14 @@ public class MainActivity extends Activity {
             }
         });
         panel.addView(create);
+        TextView export = text("⇧    Export WebApps", 16, Color.rgb(35,35,35));
+        export.setGravity(Gravity.CENTER_VERTICAL); export.setPadding(dp(22), dp(17), dp(18), dp(17));
+        export.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); exportApps(); } });
+        panel.addView(export);
+        TextView importItem = text("⇩    Import WebApps", 16, Color.rgb(35,35,35));
+        importItem.setGravity(Gravity.CENTER_VERTICAL); importItem.setPadding(dp(22), dp(17), dp(18), dp(17));
+        importItem.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); importApps(); } });
+        panel.addView(importItem);
         TextView settings = text("⚙    Settings", 16, Color.rgb(35,35,35));
         settings.setGravity(Gravity.CENTER_VERTICAL);
         settings.setPadding(dp(22), dp(17), dp(18), dp(17));
@@ -598,6 +612,66 @@ public class MainActivity extends Activity {
         drawer.setOutsideTouchable(true);
         drawer.setElevation(dp(16));
         drawer.showAtLocation(getWindow().getDecorView(), Gravity.LEFT | Gravity.TOP, 0, 0);
+    }
+
+    private void exportApps() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "kermy-webapps.json");
+        startActivityForResult(intent, EXPORT_APPS);
+    }
+
+    private void importApps() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, IMPORT_APPS);
+    }
+
+    private void exportToUri(Uri uri) {
+        try {
+            JSONArray source = apps(), clean = new JSONArray();
+            for (int i = 0; i < source.length(); i++) {
+                JSONObject item = source.optJSONObject(i);
+                if (item == null) continue;
+                JSONObject entry = new JSONObject();
+                entry.put("name", item.optString("name", "WebApp"));
+                entry.put("url", item.optString("url", ""));
+                clean.put(entry);
+            }
+            OutputStreamWriter writer = new OutputStreamWriter(getContentResolver().openOutputStream(uri), "UTF-8");
+            writer.write(clean.toString(2)); writer.flush(); writer.close();
+            Toast.makeText(this, "WebApps exported", Toast.LENGTH_LONG).show();
+        } catch (Exception e) { Toast.makeText(this, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+
+    private void importFromUri(Uri uri) {
+        try {
+            InputStream input = getContentResolver().openInputStream(uri);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096]; int count;
+            while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            input.close();
+            JSONArray incoming = new JSONArray(new String(bytes.toByteArray(), "UTF-8"));
+            JSONArray current = apps();
+            int added = 0, updated = 0;
+            for (int i = 0; i < incoming.length(); i++) {
+                JSONObject raw = incoming.optJSONObject(i);
+                if (raw == null) continue;
+                String name = raw.optString("name", "").trim(), url = raw.optString("url", "").trim();
+                if (name.isEmpty() || url.isEmpty() || !(url.startsWith("http://") || url.startsWith("https://"))) continue;
+                JSONObject match = null;
+                for (int j = 0; j < current.length(); j++) {
+                    JSONObject old = current.optJSONObject(j);
+                    if (old != null && old.optString("url", "").equalsIgnoreCase(url)) { match = old; break; }
+                }
+                if (match == null) { match = new JSONObject(); match.put("name", name); match.put("url", url); current.put(match); added++; }
+                else { match.put("name", name); updated++; }
+            }
+            saveApps(current); renderApps();
+            Toast.makeText(this, "Imported " + added + " new, updated " + updated, Toast.LENGTH_LONG).show();
+        } catch (Exception e) { Toast.makeText(this, "Import failed: invalid WebApps JSON", Toast.LENGTH_LONG).show(); }
     }
 
     private void openApp(String name, String url) {
