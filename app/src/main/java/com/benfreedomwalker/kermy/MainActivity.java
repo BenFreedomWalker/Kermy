@@ -36,6 +36,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.util.UUID;
+import java.util.ArrayList;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.regex.Matcher;
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
     private static final String KEY_APPS = "items";
     private static final int PICK_ICON = 4102;
     private LinearLayout appList;
+    private EditText appFilter;
     private boolean gridMode = true;
     private String pendingIconPath;
     private ImageView iconPreview;
@@ -165,6 +167,21 @@ public class MainActivity extends Activity {
         headerLp.topMargin = dp(22); headerLp.bottomMargin = dp(12);
         root.addView(header, headerLp);
 
+        appFilter = new EditText(this);
+        appFilter.setSingleLine(true);
+        appFilter.setTextSize(14);
+        appFilter.setHint("Filter WebApps…");
+        appFilter.setBackground(shape(Color.WHITE, 12));
+        appFilter.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams filterLp = new LinearLayout.LayoutParams(-1, -2);
+        filterLp.bottomMargin = dp(10);
+        root.addView(appFilter, filterLp);
+        appFilter.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { renderApps(); }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         appList = new LinearLayout(this);
@@ -217,25 +234,46 @@ public class MainActivity extends Activity {
 
     private void renderApps() {
         appList.removeAllViews();
-        JSONArray data = apps();
-        if (data.length() == 0) {
-            TextView empty = text("Nothing here yet.\nCreate a WebApp from any website.", 15, Color.GRAY);
+        JSONArray all = apps();
+        String filter = appFilter == null ? "" : appFilter.getText().toString().trim().toLowerCase(java.util.Locale.US);
+        ArrayList<JSONObject> visible = new ArrayList<JSONObject>();
+        ArrayList<Integer> originalIndices = new ArrayList<Integer>();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject item = all.optJSONObject(i);
+            if (item == null) continue;
+            String name = item.optString("name", "WebApp").toLowerCase(java.util.Locale.US);
+            String url = item.optString("url", "").toLowerCase(java.util.Locale.US);
+            if (filter.isEmpty() || name.contains(filter) || url.contains(filter)) {
+                visible.add(item);
+                originalIndices.add(Integer.valueOf(i));
+            }
+        }
+        if (all.length() == 0) {
+            TextView empty = text("Nothing here yet.\\nCreate a WebApp from any website.", 15, Color.GRAY);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(20), dp(48), dp(20), dp(48));
             appList.addView(empty);
             return;
         }
+        if (visible.isEmpty()) {
+            TextView empty = text("No matching WebApps", 14, Color.GRAY);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(16), dp(32), dp(16), dp(32));
+            appList.addView(empty);
+            return;
+        }
         if (gridMode) {
-            // Fixed four-column rows keep the first app anchored at the left edge.
             LinearLayout grid = new LinearLayout(this);
             grid.setOrientation(LinearLayout.VERTICAL);
-            int rows = (data.length() + 3) / 4;
+            int rows = (visible.size() + 3) / 4;
             for (int row = 0; row < rows; row++) {
                 LinearLayout line = new LinearLayout(this);
                 line.setOrientation(LinearLayout.HORIZONTAL);
                 for (int col = 0; col < 4; col++) {
                     int index = row * 4 + col;
-                    View cell = index < data.length() ? makeAppView(data.optJSONObject(index), index, true) : new View(this);
+                    View cell = index < visible.size()
+                        ? makeAppView(visible.get(index), originalIndices.get(index).intValue(), true)
+                        : new View(this);
                     LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, dp(112), 1f);
                     cellLp.setMargins(dp(2), dp(4), dp(2), dp(8));
                     line.addView(cell, cellLp);
@@ -244,12 +282,11 @@ public class MainActivity extends Activity {
             }
             appList.addView(grid, new LinearLayout.LayoutParams(-1, -2));
         } else {
-            for (int i = 0; i < data.length(); i++) {
-                JSONObject item = data.optJSONObject(i);
-                if (item == null) continue;
-                View row = makeAppView(item, i, false);
+            for (int i = 0; i < visible.size(); i++) {
+                View row = makeAppView(visible.get(i), originalIndices.get(i).intValue(), false);
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-                p.bottomMargin = dp(9); appList.addView(row, p);
+                p.bottomMargin = dp(9);
+                appList.addView(row, p);
             }
         }
     }
