@@ -18,6 +18,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
 import android.webkit.WebChromeClient;
+import android.webkit.CookieManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -73,18 +74,19 @@ public class WebAppActivity extends Activity {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(true);
-        getWindow().setStatusBarColor(Color.WHITE);
-        getWindow().setNavigationBarColor(Color.WHITE);
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        );
+        boolean darkMode = getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("dark_mode", false);
+        int surface = darkMode ? Color.rgb(18,18,18) : Color.WHITE;
+        getWindow().setStatusBarColor(surface);
+        getWindow().setNavigationBarColor(surface);
+        getWindow().getDecorView().setSystemUiVisibility(darkMode ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
 
         searchEngine = getSharedPreferences("kermy_apps", MODE_PRIVATE).getString("search_engine", "Google");
         webAppMode = getIntent().hasExtra("name") && getIntent().hasExtra("url");
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(surface);
         root.setPadding(0, dp(6), 0, dp(4));
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
@@ -100,13 +102,13 @@ public class WebAppActivity extends Activity {
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.setPadding(dp(7), dp(3), dp(5), dp(3));
-        toolbar.setBackground(rounded(Color.rgb(245,245,245), 14));
+        toolbar.setBackground(rounded(darkMode ? Color.rgb(38,38,38) : Color.rgb(245,245,245), 14));
 
         addressBar = new EditText(this);
         addressBar.setSingleLine(true);
         addressBar.setTextSize(15);
-        addressBar.setTextColor(Color.rgb(25,25,25));
-        addressBar.setHintTextColor(Color.GRAY);
+        addressBar.setTextColor(darkMode ? Color.WHITE : Color.rgb(25,25,25));
+        addressBar.setHintTextColor(darkMode ? Color.LTGRAY : Color.GRAY);
         addressBar.setHint("Search or enter address");
         addressBar.setSelectAllOnFocus(true);
         addressBar.setImeOptions(EditorInfo.IME_ACTION_GO);
@@ -140,6 +142,8 @@ public class WebAppActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
         web.getSettings().setJavaScriptEnabled(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setDatabaseEnabled(true);
         web.getSettings().setLoadsImagesAutomatically(true);
@@ -160,6 +164,7 @@ public class WebAppActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
+                applyDarkReader();
             }
         });
 
@@ -260,6 +265,18 @@ public class WebAppActivity extends Activity {
         });
         panel.addView(install);
 
+        TextView darkReader = menuItem("Dark Reader: " +
+            (getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("dark_reader", false) ? "On" : "Off"));
+        darkReader.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean enabled = !getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("dark_reader", false);
+                getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putBoolean("dark_reader", enabled).apply();
+                darkReader.setText("Dark Reader: " + (enabled ? "On" : "Off"));
+                applyDarkReader();
+            }
+        });
+        panel.addView(darkReader);
+
         TextView reload = menuItem("↻  Reload page");
         reload.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { if (drawer != null) drawer.dismiss(); web.reload(); }
@@ -302,6 +319,23 @@ public class WebAppActivity extends Activity {
         drawer.setOutsideTouchable(true);
         drawer.setElevation(dp(16));
         drawer.showAtLocation(getWindow().getDecorView(), Gravity.RIGHT | Gravity.TOP, 0, 0);
+    }
+
+    private void applyDarkReader() {
+        if (web == null) return;
+        boolean enabled = getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("dark_reader", false);
+        String css = enabled
+            ? "html{background:#181818!important;filter:invert(1) hue-rotate(180deg)!important}img,video,canvas,picture,svg{filter:invert(1) hue-rotate(180deg)!important}"
+            : "html{filter:none!important;background:initial!important}img,video,canvas,picture,svg{filter:none!important}";
+        String script = "(function(){var id='kermy-dark-reader';var old=document.getElementById(id);if(old)old.remove();var s=document.createElement('style');s.id=id;s.textContent=" +
+            JSONObject.quote(css) + ";(document.head||document.documentElement).appendChild(s);})();";
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+        else web.loadUrl("javascript:" + script);
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
     }
 
     private void installCurrentWebsite() {
