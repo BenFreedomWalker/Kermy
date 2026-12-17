@@ -90,41 +90,50 @@ public class MainActivity extends Activity {
             }
         });
 
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("Kermy", 27, Color.rgb(25,25,25));
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+
         TextView menuButton = text("☰", 25, Color.DKGRAY);
         menuButton.setGravity(Gravity.CENTER);
-        menuButton.setPadding(dp(12), dp(6), dp(8), dp(6));
-        menuButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showDrawer(); } });
-        top.addView(menuButton);
-        root.addView(top);
-        root.addView(text("Your websites, as apps.", 14, Color.DKGRAY));
+        menuButton.setPadding(dp(12), dp(8), dp(12), dp(8));
+        menuButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showDrawer(); }
+        });
+        toolbar.addView(menuButton, new LinearLayout.LayoutParams(-2, -2));
 
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        searchRow.setPadding(dp(10), dp(2), dp(12), dp(2));
+        searchRow.setPadding(dp(10), 0, dp(10), 0);
         searchRow.setBackground(shape(Color.WHITE, 14));
-        LinearLayout.LayoutParams searchRowLp = new LinearLayout.LayoutParams(-1, -2);
-        searchRowLp.topMargin = dp(14);
-        root.addView(searchRow, searchRowLp);
-
         browserSearch = new EditText(this);
         browserSearch.setSingleLine(true);
         browserSearch.setTextSize(15);
-        browserSearch.setHint("Search the web or enter an address");
+        browserSearch.setHint("Search WebApps or the web");
         browserSearch.setBackgroundColor(Color.TRANSPARENT);
         browserSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         browserSearch.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
-        browserSearch.setPadding(dp(5), dp(9), dp(5), dp(9));
+        browserSearch.setPadding(dp(3), dp(9), dp(3), dp(9));
         searchRow.addView(browserSearch, new LinearLayout.LayoutParams(0, -2, 1));
-
-        TextView searchGo = text("↵", 23, Color.DKGRAY);
+        TextView searchGo = text("↵", 22, Color.DKGRAY);
         searchGo.setGravity(Gravity.CENTER);
-        searchGo.setPadding(dp(12), dp(5), dp(4), dp(5));
+        searchGo.setPadding(dp(8), dp(5), dp(3), dp(5));
         searchRow.addView(searchGo);
+        toolbar.addView(searchRow, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView viewMode = text(gridMode ? "☷" : "▦", 23, Color.DKGRAY);
+        viewMode.setGravity(Gravity.CENTER);
+        viewMode.setPadding(dp(12), dp(8), dp(12), dp(8));
+        viewMode.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                gridMode = !gridMode;
+                viewMode.setText(gridMode ? "☷" : "▦");
+                renderApps();
+            }
+        });
+        toolbar.addView(viewMode, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+
         View.OnClickListener launchSearch = new View.OnClickListener() {
             @Override public void onClick(View v) {
                 String query = browserSearch.getText().toString().trim();
@@ -151,28 +160,6 @@ public class MainActivity extends Activity {
                 return false;
             }
         });
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView section = text("Your WebApps", 18, Color.BLACK);
-        section.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        header.addView(section, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView viewMode = text("☷", 23, Color.DKGRAY);
-        viewMode.setGravity(Gravity.CENTER);
-        viewMode.setPadding(dp(10), dp(6), dp(12), dp(6));
-        viewMode.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { gridMode = !gridMode; viewMode.setText(gridMode ? "☷" : "▦"); renderApps(); }
-        });
-        header.addView(viewMode);
-        TextView add = text("+ Create", 14, Color.BLACK);
-        add.setGravity(Gravity.CENTER);
-        add.setPadding(dp(16), dp(10), dp(16), dp(10));
-        add.setBackground(shape(Color.rgb(255,224,130), 24));
-        add.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showAppDialog(null, -1); } });
-        header.addView(add);
-        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(-1, -2);
-        headerLp.topMargin = dp(22); headerLp.bottomMargin = dp(12);
-        root.addView(header, headerLp);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -586,6 +573,16 @@ public class MainActivity extends Activity {
         home.setPadding(dp(22), dp(17), dp(18), dp(17));
         home.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { drawer.dismiss(); } });
         panel.addView(home);
+        TextView create = text("＋    Create WebApp", 16, Color.rgb(35,35,35));
+        create.setGravity(Gravity.CENTER_VERTICAL);
+        create.setPadding(dp(22), dp(17), dp(18), dp(17));
+        create.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                drawer.dismiss();
+                showAppDialog(null, -1);
+            }
+        });
+        panel.addView(create);
         TextView settings = text("⚙    Settings", 16, Color.rgb(35,35,35));
         settings.setGravity(Gravity.CENTER_VERTICAL);
         settings.setPadding(dp(22), dp(17), dp(18), dp(17));
