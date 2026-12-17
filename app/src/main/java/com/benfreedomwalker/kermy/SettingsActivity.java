@@ -2,7 +2,6 @@ package com.benfreedomwalker.kermy;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.view.View;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -15,8 +14,90 @@ import android.widget.RadioGroup;
 import android.widget.RadioButton;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.net.Uri;
+import java.io.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class SettingsActivity extends Activity {
+    private static final int EXPORT_APPS = 7101;
+    private static final int IMPORT_APPS = 7102;
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            if (requestCode == EXPORT_APPS) {
+                JSONArray stored = readApps();
+                JSONArray clean = new JSONArray();
+                for (int i = 0; i < stored.length(); i++) {
+                    JSONObject app = stored.optJSONObject(i);
+                    if (app == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("name", app.optString("name", "WebApp"));
+                    entry.put("url", app.optString("url", ""));
+                    clean.put(entry);
+                }
+                OutputStream out = getContentResolver().openOutputStream(uri);
+                out.write(clean.toString(2).getBytes("UTF-8"));
+                out.close();
+                Toast.makeText(this, "WebApps exported", Toast.LENGTH_LONG).show();
+            } else if (requestCode == IMPORT_APPS) {
+                InputStream in = getContentResolver().openInputStream(uri);
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096]; int count;
+                while ((count = in.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                in.close();
+                JSONArray incoming = new JSONArray(new String(bytes.toByteArray(), "UTF-8"));
+                JSONArray stored = readApps();
+                int added = 0, updated = 0;
+                for (int i = 0; i < incoming.length(); i++) {
+                    JSONObject item = incoming.optJSONObject(i);
+                    if (item == null) continue;
+                    String name = item.optString("name", "").trim();
+                    String url = item.optString("url", "").trim();
+                    if (name.isEmpty() || url.isEmpty() ||
+                        !(url.startsWith("http://") || url.startsWith("https://"))) continue;
+                    JSONObject match = null;
+                    for (int j = 0; j < stored.length(); j++) {
+                        JSONObject old = stored.optJSONObject(j);
+                        if (old != null && old.optString("url", "").equalsIgnoreCase(url)) { match = old; break; }
+                    }
+                    if (match == null) {
+                        match = new JSONObject(); match.put("name", name); match.put("url", url);
+                        stored.put(match); added++;
+                    } else { match.put("name", name); updated++; }
+                }
+                writeApps(stored);
+                Toast.makeText(this, "Imported " + added + " new, updated " + updated, Toast.LENGTH_LONG).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't process WebApps file", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private JSONArray readApps() throws Exception {
+        File file = new File(getFilesDir(), "webapps.json");
+        if (!file.exists()) return new JSONArray();
+        FileInputStream in = new FileInputStream(file);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096]; int count;
+        while ((count = in.read(buffer)) != -1) bytes.write(buffer, 0, count);
+        in.close();
+        return new JSONArray(new String(bytes.toByteArray(), "UTF-8"));
+    }
+
+    private void writeApps(JSONArray apps) throws Exception {
+        File file = new File(getFilesDir(), "webapps.json");
+        File temp = new File(getFilesDir(), "webapps.json.tmp");
+        FileOutputStream out = new FileOutputStream(temp);
+        out.write(apps.toString(2).getBytes("UTF-8"));
+        out.flush(); out.getFD().sync(); out.close();
+        if (file.exists() && !file.delete()) throw new Exception("Cannot replace WebApps file");
+        if (!temp.renameTo(file)) throw new Exception("Cannot save WebApps file");
+    }
+
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
     private android.content.SharedPreferences prefs() { return getSharedPreferences("kermy_apps", MODE_PRIVATE); }
     private TextView text(String value, int size, int color) {
@@ -146,9 +227,11 @@ public class SettingsActivity extends Activity {
         exportApps.setPadding(0, dp(13), 0, dp(13));
         exportApps.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                Intent intent = new Intent(SettingsActivity.this, MainActivity.class);
-                intent.setAction("com.benfreedomwalker.kermy.EXPORT_APPS");
-                startActivity(intent);
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/json");
+                intent.putExtra(Intent.EXTRA_TITLE, "kermy-webapps.json");
+                startActivityForResult(intent, 7101);
             }
         });
         dataCard.addView(exportApps);
@@ -159,9 +242,10 @@ public class SettingsActivity extends Activity {
         importApps.setPadding(0, dp(13), 0, dp(13));
         importApps.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                Intent intent = new Intent(SettingsActivity.this, MainActivity.class);
-                intent.setAction("com.benfreedomwalker.kermy.IMPORT_APPS");
-                startActivity(intent);
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                startActivityForResult(intent, 7102);
             }
         });
         dataCard.addView(importApps);
