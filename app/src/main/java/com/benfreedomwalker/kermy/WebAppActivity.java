@@ -674,9 +674,48 @@ public class WebAppActivity extends Activity {
             if (!temp.renameTo(file)) throw new Exception("Could not save WebApp");
 
             Toast.makeText(this, added ? "Website installed as a WebApp" : "WebApp updated", Toast.LENGTH_LONG).show();
+            fetchHighResolutionFavicon(url);
         } catch (Exception e) {
             Toast.makeText(this, "Couldn't install website: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void fetchHighResolutionFavicon(final String pageUrl) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final Bitmap bitmap = FaviconFetcher.fetch(pageUrl);
+                if (bitmap == null) return;
+                try {
+                    File directory = new File(getFilesDir(), "icons");
+                    if (!directory.exists()) directory.mkdirs();
+                    String filename = "browser_" + System.currentTimeMillis() + ".png";
+                    FileOutputStream iconOut = new FileOutputStream(new File(directory, filename));
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, iconOut);
+                    iconOut.flush(); iconOut.close();
+                    File file = new File(getFilesDir(), "webapps.json");
+                    if (!file.exists()) return;
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+                    StringBuilder raw = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) raw.append(line);
+                    reader.close();
+                    JSONArray apps = new JSONArray(raw.toString());
+                    for (int i = 0; i < apps.length(); i++) {
+                        JSONObject item = apps.optJSONObject(i);
+                        if (item != null && item.optString("url", "").equals(pageUrl) &&
+                            item.optString("customIcon", "").isEmpty()) {
+                            item.put("websiteIcon", "icons/" + filename);
+                            File temp = new File(getFilesDir(), "webapps.json.tmp");
+                            OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(temp), "UTF-8");
+                            writer.write(apps.toString(2)); writer.flush(); writer.close();
+                            if (file.exists()) file.delete();
+                            temp.renameTo(file);
+                            break;
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        }, "Kermy-Browser-Favicon").start();
     }
 
     private void saveFaviconToAppFile(String pageUrl, String encoded) {
