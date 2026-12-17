@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Intent;
+import android.content.ContentValues;
+import android.content.ContentResolver;
 import android.content.pm.PackageManager;
 import android.Manifest;
 import android.graphics.Bitmap;
@@ -14,6 +16,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.MediaStore;
+import android.webkit.JavascriptInterface;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -62,6 +66,9 @@ public class WebAppActivity extends Activity {
     private String pendingDownloadAgent;
     private String pendingDownloadDisposition;
     private String pendingDownloadMime;
+    private String pendingBlobData;
+    private String pendingBlobName;
+    private String pendingBlobMime;
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -154,6 +161,7 @@ public class WebAppActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
         web.getSettings().setJavaScriptEnabled(true);
+        web.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.getSettings().setDomStorageEnabled(true);
@@ -201,6 +209,7 @@ public class WebAppActivity extends Activity {
                 super.onPageFinished(view, url);
                 if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
                 applyDarkReader();
+                installDownloadHooks();
             }
         });
 
@@ -257,6 +266,100 @@ public class WebAppActivity extends Activity {
         }
     }
 
+
+    private void installDownloadHooks() {
+        String script = "(function(){if(window.__kermyDownloadHooks)return;window.__kermyDownloadHooks=true;" +
+            "document.addEventListener('click',function(event){" +
+            "var node=event.target;var a=node&&node.closest?node.closest('a'):null;if(!a)return;" +
+            "var href=a.href||a.getAttribute('href')||'';if(!/^(blob:|data:)/i.test(href))return;" +
+            "event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();" +
+            "var name=a.getAttribute('download')||'download';" +
+            "if(/^data:/i.test(href)){window.KermyDownloads.saveDataUrl(href,name,'');return;}" +
+            "fetch(href).then(function(response){if(!response.ok)throw new Error('Fetch failed');return response.blob();})" +
+            ".then(function(blob){var reader=new FileReader();reader.onloadend=function(){window.KermyDownloads.saveDataUrl(reader.result,name,blob.type||'application/octet-stream');};reader.readAsDataURL(blob);})" +
+            ".catch(function(){window.KermyDownloads.failed('Could not prepare this download');});" +
+            "},true);})();";
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+        else web.loadUrl("javascript:" + script);
+    }
+
+    private final class DownloadBridge {
+        @JavascriptInterface public void saveDataUrl(String dataUrl, String filename, String mimeType) {
+            if (dataUrl == null || dataUrl.length() < 10) return;
+            final String safeName = filename == null || filename.trim().isEmpty() ? "download" : filename;
+            final String safeMime = mimeType == null ? "" : mimeType;
+            if (Build.VERSION.SDK_INT <= 28 &&
+                checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                pendingBlobData = dataUrl;
+                pendingBlobName = safeName;
+                pendingBlobMime = safeMime;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        requestPermissions(new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQUEST_DOWNLOAD_PERMISSION);
+                    }
+                });
+                return;
+            }
+            saveDataUrlNow(dataUrl, safeName, safeMime);
+        }
+
+        @JavascriptInterface public void failed(final String message) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Toast.makeText(WebAppActivity.this, message, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+    }
+
+    private void saveDataUrlNow(String dataUrl, String filename, String mimeType) {
+        try {
+            int comma = dataUrl.indexOf(',');
+            if (comma < 0) throw new Exception("Invalid download data");
+            String header = dataUrl.substring(0, comma);
+            String payload = dataUrl.substring(comma + 1);
+            String type = mimeType;
+            if (type == null || type.isEmpty()) {
+                int start = header.indexOf(':');
+                int end = header.indexOf(';');
+                if (start >= 0 && end > start) type = header.substring(start + 1, end);
+            }
+            if (type == null || type.isEmpty()) type = "application/octet-stream";
+            byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
+            String cleanName = filename.replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+            if (cleanName.isEmpty()) cleanName = "download";
+            if (!cleanName.contains(".") && type.startsWith("image/")) {
+                String extension = type.substring(6).replace("jpeg", "jpg");
+                if (extension.matches("[a-zA-Z0-9]+")) cleanName += "." + extension;
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, cleanName);
+                values.put(MediaStore.Downloads.MIME_TYPE, type);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                ContentResolver resolver = getContentResolver();
+                Uri item = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (item == null) throw new Exception("Couldn't create download file");
+                OutputStream output = resolver.openOutputStream(item);
+                if (output == null) throw new Exception("Couldn't open download file");
+                output.write(bytes); output.flush(); output.close();
+                ContentValues ready = new ContentValues();
+                ready.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(item, ready, null, null);
+            } else {
+                File directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!directory.exists() && !directory.mkdirs()) throw new Exception("Couldn't create Downloads folder");
+                File outputFile = new File(directory, cleanName);
+                FileOutputStream output = new FileOutputStream(outputFile);
+                output.write(bytes); output.flush(); output.close();
+            }
+            Toast.makeText(this, "Saved to Downloads: " + cleanName, Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void enqueueDownload(String url, String userAgent, String contentDisposition, String mimeType) {
         if (Build.VERSION.SDK_INT <= 28 &&
             checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
@@ -299,13 +402,20 @@ public class WebAppActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != REQUEST_DOWNLOAD_PERMISSION) return;
         if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            String url = pendingDownloadUrl;
-            String agent = pendingDownloadAgent;
-            String disposition = pendingDownloadDisposition;
-            String mime = pendingDownloadMime;
-            pendingDownloadUrl = null;
-            enqueueDownload(url, agent, disposition, mime);
+            if (pendingBlobData != null) {
+                String data = pendingBlobData, name = pendingBlobName, mime = pendingBlobMime;
+                pendingBlobData = null; pendingBlobName = null; pendingBlobMime = null;
+                saveDataUrlNow(data, name, mime);
+            } else if (pendingDownloadUrl != null) {
+                String url = pendingDownloadUrl;
+                String agent = pendingDownloadAgent;
+                String disposition = pendingDownloadDisposition;
+                String mime = pendingDownloadMime;
+                pendingDownloadUrl = null;
+                enqueueDownload(url, agent, disposition, mime);
+            }
         } else {
+            pendingBlobData = null; pendingBlobName = null; pendingBlobMime = null;
             Toast.makeText(this, "Storage permission is needed to save downloads", Toast.LENGTH_LONG).show();
         }
     }
