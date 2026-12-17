@@ -57,8 +57,19 @@ public class MainActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(16), dp(18), dp(8));
+        root.setPadding(dp(18), dp(16), dp(18), dp(12));
         root.setBackgroundColor(Color.rgb(250,250,250));
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
+                view.setPadding(
+                    dp(18) + insets.getSystemWindowInsetLeft(),
+                    dp(16) + insets.getSystemWindowInsetTop(),
+                    dp(18) + insets.getSystemWindowInsetRight(),
+                    dp(12) + insets.getSystemWindowInsetBottom()
+                );
+                return insets;
+            }
+        });
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -131,6 +142,7 @@ public class MainActivity extends Activity {
         scroll.addView(appList);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
+        root.requestApplyInsets();
         renderApps();
     }
 
@@ -342,7 +354,7 @@ public class MainActivity extends Activity {
         CheckBox blocker = new CheckBox(this);
         blocker.setText("Block ads and trackers");
         blocker.setTextSize(16);
-        blocker.setChecked(getPreferences(0).getBoolean("adblock_enabled", false));
+        blocker.setChecked(prefs().getBoolean("adblock_enabled", false));
         panel.addView(blocker);
         TextView info = text("Uses downloadable hosts lists. Blocking applies inside Kermy WebApps.", 12, Color.GRAY);
         LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(-1, -2);
