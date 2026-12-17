@@ -15,6 +15,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
@@ -71,6 +72,7 @@ public class WebAppActivity extends Activity {
     private String pendingBlobData;
     private String pendingBlobName;
     private String pendingBlobMime;
+    private long lastWebTouchTime;
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -170,6 +172,13 @@ public class WebAppActivity extends Activity {
         web.getSettings().setDatabaseEnabled(true);
         web.getSettings().setLoadsImagesAutomatically(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(true);
+        web.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View view, android.view.MotionEvent event) {
+                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN)
+                    lastWebTouchTime = SystemClock.elapsedRealtime();
+                return false;
+            }
+        });
         web.setDownloadListener(new DownloadListener() {
             @Override public void onDownloadStart(String url, String userAgent, String contentDisposition,
                                                    String mimeType, long contentLength) {
@@ -335,6 +344,10 @@ public class WebAppActivity extends Activity {
 
     private final class DownloadBridge {
         @JavascriptInterface public void saveDataUrl(String dataUrl, String filename, String mimeType) {
+            if (SystemClock.elapsedRealtime() - lastWebTouchTime > 30000) {
+                failed("Tap the website's download button first");
+                return;
+            }
             if (dataUrl == null || dataUrl.length() < 10) return;
             final String safeName = filename == null || filename.trim().isEmpty() ? "download" : filename;
             final String safeMime = mimeType == null ? "" : mimeType;
