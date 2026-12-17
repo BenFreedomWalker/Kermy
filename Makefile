@@ -22,7 +22,7 @@ all:
 	fi
 	mkdir -p $(OUT)
 	$(TOOLS)/aapt2 link -o $(OUT)/base.apk -I $(ANDROID_JAR) --manifest app/src/main/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 35
-	cd $(OUT) && zip -q -u base.apk classes.dex
+	(cd $(OUT) && zip -q -u base.apk classes.dex)
 	$(TOOLS)/zipalign -f 4 $(OUT)/base.apk $(OUT)/Kermy.apk
 	$(TOOLS)/apksigner sign --ks $(DEBUG_KEYSTORE) --ks-pass pass:android --key-pass pass:android $(OUT)/Kermy.apk
 	$(TOOLS)/apksigner verify $(OUT)/Kermy.apk
