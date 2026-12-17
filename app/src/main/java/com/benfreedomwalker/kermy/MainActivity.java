@@ -796,7 +796,14 @@ public class MainActivity extends Activity {
                         break;
                     }
                 }
-                if (shortcutBitmap == null) shortcutBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.icon);
+                if (shortcutBitmap == null) {
+                    int iconId = getResources().getIdentifier("icon", "mipmap", getPackageName());
+                    if (iconId != 0) shortcutBitmap = BitmapFactory.decodeResource(getResources(), iconId);
+                }
+                if (shortcutBitmap == null) {
+                    shortcutBitmap = Bitmap.createBitmap(dp(48), dp(48), Bitmap.Config.ARGB_8888);
+                    shortcutBitmap.eraseColor(Color.rgb(70, 130, 180));
+                }
                 ShortcutInfo shortcut = new ShortcutInfo.Builder(this, shortcutId)
                     .setShortLabel(name.length() > 25 ? name.substring(0, 25) : name)
                     .setLongLabel(name)
@@ -809,14 +816,23 @@ public class MainActivity extends Activity {
                 Intent install = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
                 install.putExtra(Intent.EXTRA_SHORTCUT_INTENT, launch);
                 install.putExtra(Intent.EXTRA_SHORTCUT_NAME, name);
-                install.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
-                    Intent.ShortcutIconResource.fromContext(this, R.mipmap.icon));
+                install.putExtra(Intent.EXTRA_SHORTCUT_ICON, shortcutBitmapForLegacy());
                 sendBroadcast(install);
                 Toast.makeText(this, "Shortcut request sent", Toast.LENGTH_SHORT).show();
             }
         } catch (Exception e) {
             Toast.makeText(this, "Couldn't create home screen shortcut", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private Bitmap shortcutBitmapForLegacy() {
+        int iconId = getResources().getIdentifier("icon", "mipmap", getPackageName());
+        Bitmap bitmap = iconId != 0 ? BitmapFactory.decodeResource(getResources(), iconId) : null;
+        if (bitmap == null) {
+            bitmap = Bitmap.createBitmap(dp(48), dp(48), Bitmap.Config.ARGB_8888);
+            bitmap.eraseColor(Color.rgb(70, 130, 180));
+        }
+        return bitmap;
     }
 
     private void openApp(String name, String url) {
