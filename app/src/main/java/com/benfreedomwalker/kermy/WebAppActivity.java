@@ -267,6 +267,49 @@ public class WebAppActivity extends Activity {
     }
 
 
+    private void saveStreamToDownloads(InputStream input, String filename, String mimeType) throws Exception {
+        String cleanName = filename == null ? "download" : filename.replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+        if (cleanName.isEmpty()) cleanName = "download";
+        String type = mimeType == null || mimeType.isEmpty() ? "application/octet-stream" : mimeType;
+        try {
+            OutputStream output;
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, cleanName);
+                values.put(MediaStore.Downloads.MIME_TYPE, type);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                Uri item = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (item == null) throw new Exception("Couldn't create download file");
+                output = getContentResolver().openOutputStream(item);
+                if (output == null) throw new Exception("Couldn't open download file");
+                copyStream(input, output);
+                ContentValues ready = new ContentValues();
+                ready.put(MediaStore.Downloads.IS_PENDING, 0);
+                getContentResolver().update(item, ready, null, null);
+            } else {
+                File directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!directory.exists() && !directory.mkdirs()) throw new Exception("Couldn't create Downloads folder");
+                output = new FileOutputStream(new File(directory, cleanName));
+                copyStream(input, output);
+            }
+            Toast.makeText(this, "Saved to Downloads: " + cleanName, Toast.LENGTH_LONG).show();
+        } finally {
+            try { input.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void copyStream(InputStream input, OutputStream output) throws Exception {
+        try {
+            byte[] buffer = new byte[16384];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.flush();
+        } finally {
+            try { output.close(); } catch (Exception ignored) {}
+        }
+    }
+
     private void installDownloadHooks() {
         String script = "(function(){if(window.__kermyDownloadHooks)return;window.__kermyDownloadHooks=true;" +
             "document.addEventListener('click',function(event){" +
@@ -373,8 +416,35 @@ public class WebAppActivity extends Activity {
         try {
             Uri uri = Uri.parse(url);
             String scheme = uri.getScheme();
-            if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
-                Toast.makeText(this, "This download type isn't supported", Toast.LENGTH_LONG).show();
+            if (scheme == null) throw new Exception("Invalid download address");
+            if (scheme.equalsIgnoreCase("blob")) {
+                String script = "fetch(" + JSONObject.quote(url) + ").then(function(r){if(!r.ok)throw new Error();return r.blob();})" +
+                    ".then(function(b){var f=new FileReader();f.onloadend=function(){window.KermyDownloads.saveDataUrl(f.result,'download',b.type||'application/octet-stream');};f.readAsDataURL(b);})" +
+                    ".catch(function(){window.KermyDownloads.failed('Could not download this blob');});";
+                if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+                else web.loadUrl("javascript:" + script);
+                return;
+            }
+            if (scheme.equalsIgnoreCase("data")) {
+                saveDataUrlNow(url, "download", mimeType);
+                return;
+            }
+            if (scheme.equalsIgnoreCase("content")) {
+                String name = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                InputStream input = getContentResolver().openInputStream(uri);
+                if (input == null) throw new Exception("Cannot read this file");
+                saveStreamToDownloads(input, name, mimeType);
+                return;
+            }
+            if (scheme.equalsIgnoreCase("file")) {
+                File source = new File(uri.getPath());
+                if (!source.isFile()) throw new Exception("File not found");
+                InputStream input = new FileInputStream(source);
+                saveStreamToDownloads(input, source.getName(), mimeType);
+                return;
+            }
+            if (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https")) {
+                Toast.makeText(this, "This download protocol isn't supported", Toast.LENGTH_LONG).show();
                 return;
             }
             DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
