@@ -174,7 +174,10 @@ public class WebAppActivity extends Activity {
             }
         });
 
-        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout.LayoutParams webLp = new LinearLayout.LayoutParams(-1, 0, 1);
+        webLp.topMargin = dp(5);
+        webLp.bottomMargin = dp(5);
+        root.addView(web, webLp);
         setContentView(root);
         root.requestApplyInsets();
 
