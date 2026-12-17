@@ -105,53 +105,17 @@ public class SettingsActivity extends Activity {
 
     private void downloadMissingFavicons(final TextView button) {
         button.setEnabled(false);
-        button.setText("Downloading favicons…");
+        button.setText("Finding high-resolution icons…");
         new Thread(new Runnable() {
             @Override public void run() {
-                int saved = 0;
-                int failed = 0;
+                int saved = 0, failed = 0;
                 try {
                     JSONArray apps = readApps();
                     for (int i = 0; i < apps.length(); i++) {
                         JSONObject item = apps.optJSONObject(i);
                         if (item == null || !item.optString("customIcon", "").isEmpty()) continue;
-                        if (!item.optString("websiteIcon", "").isEmpty()) continue;
                         String address = item.optString("url", "").trim();
-                        Bitmap bitmap = null;
-                        HttpURLConnection connection = null;
-                        try {
-                            URL page = new URL(address);
-                            URL iconUrl = new URL(page.getProtocol(), page.getHost(), page.getPort(), "/favicon.ico");
-                            connection = (HttpURLConnection) iconUrl.openConnection();
-                            connection.setConnectTimeout(8000);
-                            connection.setReadTimeout(8000);
-                            connection.setInstanceFollowRedirects(true);
-                            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
-                            InputStream stream = connection.getInputStream();
-                            bitmap = BitmapFactory.decodeStream(stream);
-                            stream.close();
-                        } catch (Exception ignored) {
-                        } finally {
-                            if (connection != null) connection.disconnect();
-                        }
-                        if (bitmap == null) {
-                            HttpURLConnection fallbackConnection = null;
-                            try {
-                                String host = new URL(address).getHost();
-                                URL fallback = new URL("https://www.google.com/s2/favicons?domain_url=" +
-                                    java.net.URLEncoder.encode(address, "UTF-8") + "&sz=128");
-                                fallbackConnection = (HttpURLConnection) fallback.openConnection();
-                                fallbackConnection.setConnectTimeout(8000);
-                                fallbackConnection.setReadTimeout(8000);
-                                fallbackConnection.setInstanceFollowRedirects(true);
-                                InputStream stream = fallbackConnection.getInputStream();
-                                bitmap = BitmapFactory.decodeStream(stream);
-                                stream.close();
-                            } catch (Exception ignored) {
-                            } finally {
-                                if (fallbackConnection != null) fallbackConnection.disconnect();
-                            }
-                        }
+                        Bitmap bitmap = FaviconFetcher.fetch(address);
                         if (bitmap == null) { failed++; continue; }
                         try {
                             File dir = new File(getFilesDir(), "icons");
@@ -159,22 +123,21 @@ public class SettingsActivity extends Activity {
                             String filename = "download_" + UUID.randomUUID().toString() + ".png";
                             FileOutputStream iconOut = new FileOutputStream(new File(dir, filename));
                             bitmap.compress(Bitmap.CompressFormat.PNG, 100, iconOut);
-                            iconOut.flush();
-                            iconOut.close();
+                            iconOut.flush(); iconOut.close();
                             item.put("websiteIcon", "icons/" + filename);
                             saved++;
                         } catch (Exception ignored) { failed++; }
                     }
                     writeApps(apps);
                 } catch (Exception ignored) { }
-                final int downloaded = saved;
-                final int notFound = failed;
+                final int downloaded = saved, notFound = failed;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         button.setEnabled(true);
                         button.setText("Download missing favicons");
                         Toast.makeText(SettingsActivity.this,
-                            "Downloaded " + downloaded + " icons" + (notFound > 0 ? ", " + notFound + " unavailable" : ""),
+                            "Saved " + downloaded + " high-resolution icons" +
+                            (notFound > 0 ? ", " + notFound + " unavailable" : ""),
                             Toast.LENGTH_LONG).show();
                     }
                 });
