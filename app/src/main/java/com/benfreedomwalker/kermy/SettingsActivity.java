@@ -281,6 +281,10 @@ public class SettingsActivity extends Activity {
             dark ? Color.LTGRAY : Color.GRAY);
         appearanceCard.addView(darkInfo);
         root.addView(appearanceCard);
-        setContentView(root);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.addView(root, new android.widget.ScrollView.LayoutParams(-1, -2));
+        setContentView(scroll);
     }
 }
