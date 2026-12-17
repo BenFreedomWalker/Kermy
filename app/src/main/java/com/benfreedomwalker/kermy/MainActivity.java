@@ -42,6 +42,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.util.UUID;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.regex.Matcher;
@@ -235,17 +237,26 @@ public class MainActivity extends Activity {
         appList.removeAllViews();
         JSONArray all = apps();
         String filter = browserSearch == null ? "" : browserSearch.getText().toString().trim().toLowerCase(java.util.Locale.US);
-        ArrayList<JSONObject> visible = new ArrayList<JSONObject>();
-        ArrayList<Integer> originalIndices = new ArrayList<Integer>();
+        final ArrayList<Integer> visibleIndices = new ArrayList<Integer>();
         for (int i = 0; i < all.length(); i++) {
             JSONObject item = all.optJSONObject(i);
             if (item == null) continue;
             String name = item.optString("name", "WebApp").toLowerCase(java.util.Locale.US);
             String url = item.optString("url", "").toLowerCase(java.util.Locale.US);
-            if (filter.isEmpty() || name.contains(filter) || url.contains(filter)) {
-                visible.add(item);
-                originalIndices.add(Integer.valueOf(i));
-            }
+            if (filter.isEmpty() || name.contains(filter) || url.contains(filter)) visibleIndices.add(Integer.valueOf(i));
+        }
+        final String sortOrder = prefs().getString("sort_order", "added");
+        if (!sortOrder.equals("added")) {
+            Collections.sort(visibleIndices, new Comparator<Integer>() {
+                @Override public int compare(Integer first, Integer second) {
+                    JSONObject a = all.optJSONObject(first.intValue());
+                    JSONObject b = all.optJSONObject(second.intValue());
+                    String an = a == null ? "" : a.optString("name", "");
+                    String bn = b == null ? "" : b.optString("name", "");
+                    int result = an.compareToIgnoreCase(bn);
+                    return sortOrder.equals("name_desc") ? -result : result;
+                }
+            });
         }
         if (all.length() == 0) {
             TextView empty = text("Nothing here yet.\\nCreate a WebApp from any website.", 15, Color.GRAY);
@@ -254,7 +265,7 @@ public class MainActivity extends Activity {
             appList.addView(empty);
             return;
         }
-        if (visible.isEmpty()) {
+        if (visibleIndices.isEmpty()) {
             TextView empty = text("No matching WebApps", 14, Color.GRAY);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(16), dp(32), dp(16), dp(32));
@@ -264,14 +275,14 @@ public class MainActivity extends Activity {
         if (gridMode) {
             LinearLayout grid = new LinearLayout(this);
             grid.setOrientation(LinearLayout.VERTICAL);
-            int rows = (visible.size() + 3) / 4;
+            int rows = (visibleIndices.size() + 3) / 4;
             for (int row = 0; row < rows; row++) {
                 LinearLayout line = new LinearLayout(this);
                 line.setOrientation(LinearLayout.HORIZONTAL);
                 for (int col = 0; col < 4; col++) {
                     int index = row * 4 + col;
-                    View cell = index < visible.size()
-                        ? makeAppView(visible.get(index), originalIndices.get(index).intValue(), true)
+                    View cell = index < visibleIndices.size()
+                        ? makeAppView(all.optJSONObject(visibleIndices.get(index).intValue()), visibleIndices.get(index).intValue(), true)
                         : new View(this);
                     LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, dp(112), 1f);
                     cellLp.setMargins(0, dp(4), 0, dp(8));
@@ -281,8 +292,9 @@ public class MainActivity extends Activity {
             }
             appList.addView(grid, new LinearLayout.LayoutParams(-1, -2));
         } else {
-            for (int i = 0; i < visible.size(); i++) {
-                View row = makeAppView(visible.get(i), originalIndices.get(i).intValue(), false);
+            for (int i = 0; i < visibleIndices.size(); i++) {
+                int appIndex = visibleIndices.get(i).intValue();
+                View row = makeAppView(all.optJSONObject(appIndex), appIndex, false);
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
                 p.bottomMargin = dp(9);
                 appList.addView(row, p);
