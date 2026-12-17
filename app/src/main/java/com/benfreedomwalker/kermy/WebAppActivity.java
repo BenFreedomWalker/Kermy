@@ -312,7 +312,7 @@ public class WebAppActivity extends Activity {
 
 
     private String sanitizeFilename(String filename) {
-        return filename.replace('/', '_').replace('\\\\', '_').replace(':', '_')
+        return filename.replace('/', '_').replace('\\', '_').replace(':', '_')
             .replace('*', '_').replace('?', '_').replace('\"', '_')
             .replace('<', '_').replace('>', '_').replace('|', '_').trim();
     }
