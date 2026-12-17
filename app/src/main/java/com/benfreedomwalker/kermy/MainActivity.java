@@ -134,12 +134,21 @@ public class MainActivity extends Activity {
         renderApps();
     }
 
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences("kermy_apps", MODE_PRIVATE);
+    }
     private JSONArray apps() {
-        try { return new JSONArray(getPreferences(0).getString(KEY_APPS, "[]")); }
-        catch (Exception e) { return new JSONArray(); }
+        try {
+            String saved = prefs().getString(KEY_APPS, null);
+            if (saved == null) {
+                saved = getPreferences(0).getString(KEY_APPS, "[]");
+                prefs().edit().putString(KEY_APPS, saved).apply();
+            }
+            return new JSONArray(saved);
+        } catch (Exception e) { return new JSONArray(); }
     }
     private void saveApps(JSONArray data) {
-        getPreferences(0).edit().putString(KEY_APPS, data.toString()).apply();
+        prefs().edit().putString(KEY_APPS, data.toString()).apply();
     }
 
     private void renderApps() {
@@ -353,7 +362,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Close", null)
             .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
                 @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                    getPreferences(0).edit().putBoolean("adblock_enabled", blocker.isChecked()).apply();
+                    prefs().edit().putBoolean("adblock_enabled", blocker.isChecked()).apply();
                     Toast.makeText(MainActivity.this, blocker.isChecked() ? "Ad blocking enabled" : "Ad blocking disabled", Toast.LENGTH_SHORT).show();
                 }
             }).show();
