@@ -608,7 +608,11 @@ public class MainActivity extends Activity {
             }
         });
         panel.addView(settings);
-        drawer = new PopupWindow(panel, dp(285), -1, true);
+        android.widget.ScrollView drawerScroll = new android.widget.ScrollView(this);
+        drawerScroll.setFillViewport(true);
+        drawerScroll.setVerticalScrollBarEnabled(false);
+        drawerScroll.addView(panel, new android.widget.ScrollView.LayoutParams(-1, -2));
+        drawer = new PopupWindow(drawerScroll, dp(285), -1, true);
         drawer.setBackgroundDrawable(shape(Color.WHITE, 0));
         drawer.setOutsideTouchable(true);
         drawer.setElevation(dp(16));
