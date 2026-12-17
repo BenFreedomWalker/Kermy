@@ -6,7 +6,7 @@ import android.app.DownloadManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
+
 import android.content.Intent;
 import android.content.ContentValues;
 import android.content.ContentResolver;
@@ -309,8 +309,14 @@ public class WebAppActivity extends Activity {
     }
 
 
+    private String sanitizeFilename(String filename) {
+        return filename.replace('/', '_').replace('\\\\', '_').replace(':', '_')
+            .replace('*', '_').replace('?', '_').replace('\"', '_')
+            .replace('<', '_').replace('>', '_').replace('|', '_').trim();
+    }
+
     private void saveStreamToDownloads(InputStream input, String filename, String mimeType) throws Exception {
-        String cleanName = filename == null ? "download" : filename.replaceAll("[/\\\\\\\\\\\\:*?\"<>|]", "_").trim();
+        String cleanName = filename == null ? "download" : sanitizeFilename(filename);
         if (cleanName.isEmpty()) cleanName = "download";
         String type = mimeType == null || mimeType.isEmpty() ? "application/octet-stream" : mimeType;
         try {
@@ -422,7 +428,7 @@ public class WebAppActivity extends Activity {
             }
             if (type == null || type.isEmpty()) type = "application/octet-stream";
             byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
-            String cleanName = filename.replaceAll("[/\\\\\\\\\\\\:*?\"<>|]", "_").trim();
+            String cleanName = sanitizeFilename(filename);
             if (cleanName.isEmpty()) cleanName = "download";
             if (!cleanName.contains(".") && type.startsWith("image/")) {
                 String extension = type.substring(6).replace("jpeg", "jpg");
@@ -559,10 +565,10 @@ public class WebAppActivity extends Activity {
                 channel.setDescription("Completed downloads from Kermy");
                 manager.createNotificationChannel(channel);
             }
-            Intent open = new Intent(Intent.ACTION_VIEW);
-            open.setDataAndType(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"), "resource/folder");
-            PendingIntent pending = PendingIntent.getActivity(this, filename.hashCode(), open,
-                (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0) | PendingIntent.FLAG_UPDATE_CURRENT);
+
+
+
+
             Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, channelId) : new Notification.Builder(this);
             builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
