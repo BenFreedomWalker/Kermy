@@ -31,7 +31,15 @@ public class SettingsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(14), dp(20), dp(20));
-        root.setBackgroundColor(Color.rgb(250,250,250));
+        final boolean dark = prefs().getBoolean("dark_mode", false);
+        final int bg = dark ? Color.rgb(18,18,18) : Color.rgb(250,250,250);
+        final int card = dark ? Color.rgb(35,35,35) : Color.WHITE;
+        final int fg = dark ? Color.WHITE : Color.BLACK;
+        root.setBackgroundColor(bg);
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -40,7 +48,7 @@ public class SettingsActivity extends Activity {
         back.setPadding(0, 0, dp(18), 0);
         back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
         header.addView(back);
-        TextView title = text("Settings", 25, Color.BLACK);
+        TextView title = text("Settings", 25, fg);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         header.addView(title);
         root.addView(header);
@@ -54,8 +62,8 @@ public class SettingsActivity extends Activity {
         LinearLayout engineCard = new LinearLayout(this);
         engineCard.setOrientation(LinearLayout.VERTICAL);
         engineCard.setPadding(dp(16), dp(14), dp(16), dp(12));
-        engineCard.setBackground(shape(Color.WHITE, 16));
-        TextView engineTitle = text("Search engine", 16, Color.BLACK);
+        engineCard.setBackground(shape(card, 16));
+        TextView engineTitle = text("Search engine", 16, fg);
         engineCard.addView(engineTitle);
         TextView engineInfo = text("Used when you search from the browser bar.", 12, Color.GRAY);
         LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(-1, -2);
@@ -84,7 +92,7 @@ public class SettingsActivity extends Activity {
         LinearLayout blockCard = new LinearLayout(this);
         blockCard.setOrientation(LinearLayout.VERTICAL);
         blockCard.setPadding(dp(16), dp(12), dp(16), dp(14));
-        blockCard.setBackground(shape(Color.WHITE, 16));
+        blockCard.setBackground(shape(card, 16));
         CheckBox blocker = new CheckBox(this);
         blocker.setText("Block ads and trackers");
         blocker.setTextSize(16);
@@ -122,6 +130,37 @@ public class SettingsActivity extends Activity {
             }
         });
         root.addView(blockCard);
+
+        TextView appearance = text("APPEARANCE", 12, Color.GRAY);
+        appearance.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        sectionLp = new LinearLayout.LayoutParams(-1, -2);
+        sectionLp.topMargin = dp(24); sectionLp.bottomMargin = dp(10);
+        root.addView(appearance, sectionLp);
+        LinearLayout appearanceCard = new LinearLayout(this);
+        appearanceCard.setOrientation(LinearLayout.VERTICAL);
+        appearanceCard.setPadding(dp(16), dp(10), dp(16), dp(10));
+        appearanceCard.setBackground(shape(card, 16));
+        CheckBox darkMode = new CheckBox(this);
+        darkMode.setText("Dark mode"); darkMode.setTextColor(fg); darkMode.setChecked(dark);
+        darkMode.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
+                prefs().edit().putBoolean("dark_mode", checked).apply(); recreate();
+            }
+        });
+        appearanceCard.addView(darkMode);
+        CheckBox darkReader = new CheckBox(this);
+        darkReader.setText("Dark Reader for websites"); darkReader.setTextColor(fg);
+        darkReader.setChecked(prefs().getBoolean("dark_reader", false));
+        darkReader.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
+                prefs().edit().putBoolean("dark_reader", checked).apply();
+            }
+        });
+        appearanceCard.addView(darkReader);
+        TextView darkInfo = text("Dark mode changes Kermy's interface. Dark Reader applies a dark style to website pages.", 12,
+            dark ? Color.LTGRAY : Color.GRAY);
+        appearanceCard.addView(darkInfo);
+        root.addView(appearanceCard);
         setContentView(root);
     }
 }
