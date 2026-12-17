@@ -3,7 +3,6 @@ package com.benfreedomwalker.kermy;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -72,7 +71,7 @@ public class MainActivity extends Activity {
         add.setGravity(Gravity.CENTER);
         add.setPadding(dp(18), dp(11), dp(18), dp(11));
         add.setBackground(shape(Color.rgb(255,224,130), 24));
-        add.setOnClickListener(v -> showCreateDialog());
+        add.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showCreateDialog(); } });
         header.addView(add);
         LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(-1, -2);
         headerLp.topMargin = dp(30);
@@ -126,7 +125,7 @@ public class MainActivity extends Activity {
             urlLp.topMargin = dp(3);
             labels.addView(u, urlLp);
             row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-            row.setOnClickListener(v -> openApp(name, url));
+            row.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { openApp(name, url); } });
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
             rowLp.bottomMargin = dp(10);
             list.addView(row, rowLp);
@@ -148,21 +147,23 @@ public class MainActivity extends Activity {
         fields.addView(url);
         new AlertDialog.Builder(this).setTitle("Create WebApp").setView(fields)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Create", (dialog, which) -> {
-                String address = url.getText().toString().trim();
-                if (address.isEmpty()) return;
-                if (!address.matches("(?i)^https?://.*")) address = "https://" + address;
-                String label = name.getText().toString().trim();
-                if (label.isEmpty()) {
-                    try { label = android.net.Uri.parse(address).getHost(); } catch (Exception ignored) {}
+            .setPositiveButton("Create", new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                    String address = url.getText().toString().trim();
+                    if (address.isEmpty()) return;
+                    if (!address.matches("(?i)^https?://.*")) address = "https://" + address;
+                    String label = name.getText().toString().trim();
+                    if (label.isEmpty()) {
+                        try { label = android.net.Uri.parse(address).getHost(); } catch (Exception ignored) {}
+                    }
+                    if (label == null || label.isEmpty()) label = address;
+                    JSONArray data = apps();
+                    JSONObject item = new JSONObject();
+                    try { item.put("name", label); item.put("url", address); data.put(item); }
+                    catch (Exception ignored) {}
+                    getPreferences(0).edit().putString(KEY_APPS, data.toString()).apply();
+                    renderApps();
                 }
-                if (label == null || label.isEmpty()) label = address;
-                JSONArray data = apps();
-                JSONObject item = new JSONObject();
-                try { item.put("name", label); item.put("url", address); data.put(item); }
-                catch (Exception ignored) {}
-                getPreferences(0).edit().putString(KEY_APPS, data.toString()).apply();
-                renderApps();
             }).show();
     }
 
