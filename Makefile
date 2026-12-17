@@ -20,6 +20,7 @@ all:
 	if [ ! -f "$(DEBUG_KEYSTORE)" ]; then
 		keytool -genkeypair -v -keystore "$(DEBUG_KEYSTORE)" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 	fi
+	mkdir -p $(OUT)
 	$(TOOLS)/aapt2 link -o $(OUT)/base.apk -I $(ANDROID_JAR) --manifest app/src/main/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 35
 	cd $(OUT) && zip -q -u base.apk classes.dex
 	$(TOOLS)/zipalign -f 4 $(OUT)/base.apk $(OUT)/Kermy.apk
