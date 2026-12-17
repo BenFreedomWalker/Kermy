@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.inputmethod.EditorInfo;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -97,6 +98,50 @@ public class MainActivity extends Activity {
         top.addView(settings);
         root.addView(top);
         root.addView(text("Your websites, as apps.", 14, Color.DKGRAY));
+
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(dp(10), dp(2), dp(12), dp(2));
+        searchRow.setBackground(shape(Color.WHITE, 14));
+        LinearLayout.LayoutParams searchRowLp = new LinearLayout.LayoutParams(-1, -2);
+        searchRowLp.topMargin = dp(14);
+        root.addView(searchRow, searchRowLp);
+
+        final EditText browserSearch = new EditText(this);
+        browserSearch.setSingleLine(true);
+        browserSearch.setTextSize(15);
+        browserSearch.setHint("Search the web or enter an address");
+        browserSearch.setBackgroundColor(Color.TRANSPARENT);
+        browserSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        browserSearch.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        browserSearch.setPadding(dp(5), dp(9), dp(5), dp(9));
+        searchRow.addView(browserSearch, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView searchGo = text("↵", 23, Color.DKGRAY);
+        searchGo.setGravity(Gravity.CENTER);
+        searchGo.setPadding(dp(12), dp(5), dp(4), dp(5));
+        searchRow.addView(searchGo);
+        View.OnClickListener launchSearch = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String query = browserSearch.getText().toString().trim();
+                if (query.isEmpty()) return;
+                Intent intent = new Intent(MainActivity.this, WebAppActivity.class);
+                intent.putExtra("query", query);
+                startActivity(intent);
+            }
+        };
+        searchGo.setOnClickListener(launchSearch);
+        browserSearch.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView view, int actionId, android.view.KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_GO ||
+                    (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER &&
+                     event.getAction() == android.view.KeyEvent.ACTION_DOWN)) {
+                    launchSearch.onClick(view);
+                    return true;
+                }
+                return false;
+            }
+        });
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
