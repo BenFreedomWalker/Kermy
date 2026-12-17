@@ -417,7 +417,12 @@ public class WebAppActivity extends Activity {
                 FileOutputStream output = new FileOutputStream(outputFile);
                 output.write(bytes); output.flush(); output.close();
             }
-            Toast.makeText(this, "Saved to Downloads: " + cleanName, Toast.LENGTH_LONG).show();
+            final String savedName = cleanName;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Toast.makeText(WebAppActivity.this, "Saved to Downloads: " + savedName, Toast.LENGTH_LONG).show();
+                }
+            });
         } catch (Exception e) {
             final String failure = e.getMessage();
             runOnUiThread(new Runnable() {
