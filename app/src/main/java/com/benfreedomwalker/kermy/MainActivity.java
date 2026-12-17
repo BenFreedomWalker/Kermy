@@ -471,46 +471,8 @@ public class MainActivity extends Activity {
     private void fetchWebsiteIcon(final String rawAddress) {
         new Thread(new Runnable() {
             @Override public void run() {
-                Bitmap found = null;
-                try {
-                    String address = rawAddress.matches("(?i)^https?://.*") ? rawAddress : "https://" + rawAddress;
-                    URL page = new URL(address);
-                    HttpURLConnection pageConnection = (HttpURLConnection) page.openConnection();
-                    pageConnection.setConnectTimeout(7000);
-                    pageConnection.setReadTimeout(7000);
-                    pageConnection.setInstanceFollowRedirects(true);
-                    pageConnection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
-                    InputStream pageStream = pageConnection.getInputStream();
-                    ByteArrayOutputStream htmlBytes = new ByteArrayOutputStream();
-                    byte[] pageBuffer = new byte[4096];
-                    int pageCount;
-                    while ((pageCount = pageStream.read(pageBuffer)) != -1 && htmlBytes.size() < 512000) htmlBytes.write(pageBuffer, 0, pageCount);
-                    pageStream.close();
-                    pageConnection.disconnect();
-                    String html = new String(htmlBytes.toByteArray(), "UTF-8");
-                    String iconHref = null;
-                    Matcher tags = Pattern.compile("(?is)<link[^>]*>").matcher(html);
-                    while (tags.find() && iconHref == null) {
-                        String tag = tags.group();
-                        if (tag.toLowerCase(java.util.Locale.US).contains("icon")) {
-                            Matcher href = Pattern.compile("(?i)href\\\\s*=\\\\s*['\\\"]([^'\\\"]+)['\\\"]").matcher(tag);
-                            if (href.find()) iconHref = href.group(1);
-                        }
-                    }
-                    URL iconUrl = iconHref == null
-                        ? new URL(page.getProtocol(), page.getHost(), page.getPort(), "/favicon.ico")
-                        : new URL(page, iconHref);
-                    HttpURLConnection connection = (HttpURLConnection) iconUrl.openConnection();
-                    connection.setConnectTimeout(7000);
-                    connection.setReadTimeout(7000);
-                    connection.setInstanceFollowRedirects(true);
-                    connection.setRequestProperty("User-Agent", "Mozilla/5.0");
-                    InputStream stream = connection.getInputStream();
-                    found = BitmapFactory.decodeStream(stream);
-                    stream.close();
-                    connection.disconnect();
-                } catch (Exception ignored) {}
-                final Bitmap result = found;
+                String address = rawAddress.matches("(?i)^https?://.*") ? rawAddress : "https://" + rawAddress;
+                final Bitmap result = FaviconFetcher.fetch(address);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (urlField == null || !urlField.getText().toString().trim().equals(rawAddress)) return;
@@ -524,13 +486,13 @@ public class MainActivity extends Activity {
                                 pendingWebsiteIconPath = "icons/" + filename;
                                 pendingIconPath = null;
                                 iconPreview.setImageBitmap(result);
-                                iconStatus.setText("✓ Website icon found");
+                                iconStatus.setText("✓ High-resolution website icon found");
                                 iconStatus.setTextColor(Color.rgb(35,145,65));
                             } catch (Exception e) {
                                 iconStatus.setText("Couldn't save website icon");
                             }
                         } else {
-                            iconStatus.setText("No /favicon.ico found — try a custom icon");
+                            iconStatus.setText("No usable website icon found — try a custom icon");
                             iconStatus.setTextColor(Color.GRAY);
                         }
                     }
