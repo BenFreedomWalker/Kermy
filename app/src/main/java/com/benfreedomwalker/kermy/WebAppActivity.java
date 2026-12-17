@@ -85,12 +85,12 @@ public class WebAppActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
-        root.setPadding(dp(8), dp(6), dp(8), dp(4));
+        root.setPadding(0, dp(6), 0, dp(4));
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
-                view.setPadding(dp(8) + insets.getSystemWindowInsetLeft(),
+                view.setPadding(insets.getSystemWindowInsetLeft(),
                     dp(6) + insets.getSystemWindowInsetTop(),
-                    dp(8) + insets.getSystemWindowInsetRight(),
+                    insets.getSystemWindowInsetRight(),
                     dp(4) + insets.getSystemWindowInsetBottom());
                 return insets;
             }
