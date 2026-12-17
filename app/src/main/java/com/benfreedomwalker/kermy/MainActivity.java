@@ -375,11 +375,36 @@ public class MainActivity extends Activity {
                 try {
                     String address = rawAddress.matches("(?i)^https?://.*") ? rawAddress : "https://" + rawAddress;
                     URL page = new URL(address);
-                    HttpURLConnection connection = (HttpURLConnection) new URL(page.getProtocol(), page.getHost(), page.getPort(), "/favicon.ico").openConnection();
+                    HttpURLConnection pageConnection = (HttpURLConnection) page.openConnection();
+                    pageConnection.setConnectTimeout(7000);
+                    pageConnection.setReadTimeout(7000);
+                    pageConnection.setInstanceFollowRedirects(true);
+                    pageConnection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                    InputStream pageStream = pageConnection.getInputStream();
+                    ByteArrayOutputStream htmlBytes = new ByteArrayOutputStream();
+                    byte[] pageBuffer = new byte[4096];
+                    int pageCount;
+                    while ((pageCount = pageStream.read(pageBuffer)) != -1 && htmlBytes.size() < 512000) htmlBytes.write(pageBuffer, 0, pageCount);
+                    pageStream.close();
+                    pageConnection.disconnect();
+                    String html = new String(htmlBytes.toByteArray(), "UTF-8");
+                    String iconHref = null;
+                    Matcher tags = Pattern.compile("(?is)<link[^>]*>").matcher(html);
+                    while (tags.find() && iconHref == null) {
+                        String tag = tags.group();
+                        if (tag.toLowerCase(java.util.Locale.US).contains("icon")) {
+                            Matcher href = Pattern.compile("(?i)href\\\\s*=\\\\s*['\\\"]([^'\\\"]+)['\\\"]").matcher(tag);
+                            if (href.find()) iconHref = href.group(1);
+                        }
+                    }
+                    URL iconUrl = iconHref == null
+                        ? new URL(page.getProtocol(), page.getHost(), page.getPort(), "/favicon.ico")
+                        : new URL(page, iconHref);
+                    HttpURLConnection connection = (HttpURLConnection) iconUrl.openConnection();
                     connection.setConnectTimeout(7000);
                     connection.setReadTimeout(7000);
                     connection.setInstanceFollowRedirects(true);
-                    connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                    connection.setRequestProperty("User-Agent", "Mozilla/5.0");
                     InputStream stream = connection.getInputStream();
                     found = BitmapFactory.decodeStream(stream);
                     stream.close();
