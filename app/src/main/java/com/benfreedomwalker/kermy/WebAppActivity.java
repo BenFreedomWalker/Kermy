@@ -1,19 +1,34 @@
 package com.benfreedomwalker.kermy;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
+import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -22,23 +37,111 @@ import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.BufferedReader;
 import java.io.OutputStreamWriter;
+import java.net.URLEncoder;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class WebAppActivity extends Activity {
     private WebView web;
     private ProgressBar progress;
+    private EditText addressBar;
+    private PopupWindow drawer;
+    private String currentIconBase64 = "";
+    private String searchEngine = "Google";
+
+    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+
+    private GradientDrawable rounded(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
+    private TextView menuItem(String label) {
+        TextView item = new TextView(this);
+        item.setText(label);
+        item.setTextSize(16);
+        item.setTextColor(Color.rgb(35,35,35));
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(20), dp(15), dp(16), dp(15));
+        return item;
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(true);
         getWindow().setStatusBarColor(Color.WHITE);
         getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         );
-        FrameLayout root = new FrameLayout(this);
+
+        searchEngine = getSharedPreferences("kermy_apps", MODE_PRIVATE).getString("search_engine", "Google");
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
+        root.setPadding(dp(8), dp(6), dp(8), dp(4));
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
+                int top = insets.getSystemWindowInsetTop();
+                int bottom = insets.getSystemWindowInsetBottom();
+                int left = insets.getSystemWindowInsetLeft();
+                int right = insets.getSystemWindowInsetRight();
+                if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                    android.view.DisplayCutout cutout = insets.getDisplayCutout();
+                    top = Math.max(top, cutout.getSafeInsetTop());
+                    bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+                    left = Math.max(left, cutout.getSafeInsetLeft());
+                    right = Math.max(right, cutout.getSafeInsetRight());
+                }
+                view.setPadding(dp(8) + left, dp(6) + top, dp(8) + right, dp(4) + bottom);
+                return insets;
+            }
+        });
+
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(dp(7), dp(3), dp(5), dp(3));
+        toolbar.setBackground(rounded(Color.rgb(245,245,245), 14));
+
+        addressBar = new EditText(this);
+        addressBar.setSingleLine(true);
+        addressBar.setTextSize(15);
+        addressBar.setTextColor(Color.rgb(25,25,25));
+        addressBar.setHintTextColor(Color.GRAY);
+        addressBar.setHint("Search or enter address");
+        addressBar.setSelectAllOnFocus(true);
+        addressBar.setImeOptions(EditorInfo.IME_ACTION_GO);
+        addressBar.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        addressBar.setBackgroundColor(Color.TRANSPARENT);
+        addressBar.setPadding(dp(8), dp(7), dp(4), dp(7));
+        toolbar.addView(addressBar, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView menu = new TextView(this);
+        menu.setText("⋮");
+        menu.setTextSize(27);
+        menu.setTextColor(Color.rgb(55,55,55));
+        menu.setGravity(Gravity.CENTER);
+        menu.setPadding(dp(12), 0, dp(9), 0);
+        toolbar.addView(menu, new LinearLayout.LayoutParams(-2, dp(42)));
+        menu.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showDrawer(); }
+        });
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgress(0);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(255,190,40)));
+        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.rgb(255,190,40)));
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(3));
+        progressLp.topMargin = dp(3);
+        root.addView(progress, progressLp);
+
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
         web.getSettings().setJavaScriptEnabled(true);
@@ -54,15 +157,17 @@ public class WebAppActivity extends Activity {
                 }
                 return super.shouldInterceptRequest(view, request);
             }
+            @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
+                currentIconBase64 = "";
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
+            }
         });
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        progress.setProgress(0);
-        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(255,190,40)));
-        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.rgb(255,190,40)));
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(progress, new FrameLayout.LayoutParams(-1, dp(3), android.view.Gravity.TOP));
-        setContentView(root);
+
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int value) {
                 progress.setProgress(value);
@@ -80,22 +185,172 @@ public class WebAppActivity extends Activity {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     scaled.compress(Bitmap.CompressFormat.PNG, 100, out);
                     String encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                    currentIconBase64 = encoded;
                     getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putString("favicon_" + url.hashCode(), encoded).apply();
                     saveFaviconToAppFile(url, encoded);
                 } catch (Exception ignored) {}
             }
         });
+
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
+        root.requestApplyInsets();
+
+        addressBar.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView view, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH ||
+                    (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                    navigateFromAddress(view.getText().toString());
+                    return true;
+                }
+                return false;
+            }
+        });
+
         String url = getIntent().getStringExtra("url");
-        if (url != null) web.loadUrl(url);
+        if (url != null && !url.isEmpty()) web.loadUrl(url);
     }
 
+    private void navigateFromAddress(String input) {
+        String value = input == null ? "" : input.trim();
+        if (value.isEmpty()) return;
+        ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(addressBar.getWindowToken(), 0);
+        addressBar.clearFocus();
+        String destination;
+        if (value.matches("(?i)^https?://.*")) {
+            destination = value;
+        } else if (value.matches("(?i)^[a-z0-9.-]+\\.[a-z]{2,}([/:?#].*)?$") || value.startsWith("localhost")) {
+            destination = "https://" + value;
+        } else {
+            try {
+                String query = URLEncoder.encode(value, "UTF-8");
+                destination = searchEngine.equals("DuckDuckGo")
+                    ? "https://duckduckgo.com/?q=" + query
+                    : "https://www.google.com/search?q=" + query;
+            } catch (Exception e) { return; }
+        }
+        web.loadUrl(destination);
+    }
+
+    private void showDrawer() {
+        if (drawer != null && drawer.isShowing()) { drawer.dismiss(); return; }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Color.WHITE);
+        panel.setElevation(dp(12));
+
+        TextView heading = menuItem("Kermy browser");
+        heading.setTextSize(19);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        panel.addView(heading);
+        View line = new View(this);
+        line.setBackgroundColor(Color.rgb(230,230,230));
+        panel.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+
+        TextView install = menuItem("＋  Install current website as WebApp");
+        install.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { if (drawer != null) drawer.dismiss(); installCurrentWebsite(); }
+        });
+        panel.addView(install);
+
+        TextView reload = menuItem("↻  Reload page");
+        reload.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { if (drawer != null) drawer.dismiss(); web.reload(); }
+        });
+        panel.addView(reload);
+
+        TextView engine = menuItem("Search engine: " + searchEngine);
+        engine.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                searchEngine = searchEngine.equals("Google") ? "DuckDuckGo" : "Google";
+                getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putString("search_engine", searchEngine).apply();
+                engine.setText("Search engine: " + searchEngine);
+            }
+        });
+        panel.addView(engine);
+
+        TextView external = menuItem("Open in external browser");
+        external.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (drawer != null) drawer.dismiss();
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(web.getUrl()));
+                    startActivity(intent);
+                } catch (Exception e) { Toast.makeText(WebAppActivity.this, "No browser found", Toast.LENGTH_SHORT).show(); }
+            }
+        });
+        panel.addView(external);
+
+        TextView home = menuItem("Home — WebApps");
+        home.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (drawer != null) drawer.dismiss();
+                finish();
+            }
+        });
+        panel.addView(home);
+
+        drawer = new PopupWindow(panel, dp(290), -1, true);
+        drawer.setBackgroundDrawable(rounded(Color.WHITE, 0));
+        drawer.setOutsideTouchable(true);
+        drawer.setElevation(dp(16));
+        drawer.showAtLocation(getWindow().getDecorView(), Gravity.RIGHT | Gravity.TOP, 0, 0);
+    }
+
+    private void installCurrentWebsite() {
+        String url = web.getUrl();
+        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
+            Toast.makeText(this, "Open a website first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String title = web.getTitle();
+        if (title == null || title.trim().isEmpty()) title = Uri.parse(url).getHost();
+        try {
+            File file = new File(getFilesDir(), "webapps.json");
+            JSONArray apps = new JSONArray();
+            if (file.exists()) {
+                BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+                StringBuilder raw = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) raw.append(line);
+                reader.close();
+                apps = new JSONArray(raw.toString());
+            }
+            JSONObject target = null;
+            for (int i = 0; i < apps.length(); i++) {
+                JSONObject app = apps.optJSONObject(i);
+                if (app != null && app.optString("url", "").equals(url)) { target = app; break; }
+            }
+            boolean added = target == null;
+            if (target == null) target = new JSONObject();
+            target.put("name", title);
+            target.put("url", url);
+            if (!currentIconBase64.isEmpty() && target.optString("customIcon", "").isEmpty()) {
+                target.put("favicon", currentIconBase64);
+            }
+            if (added) apps.put(target);
+
+            File temp = new File(getFilesDir(), "webapps.json.tmp");
+            OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(temp), "UTF-8");
+            writer.write(apps.toString(2));
+            writer.flush();
+            writer.close();
+            if (file.exists()) file.delete();
+            if (!temp.renameTo(file)) throw new Exception("Could not save WebApp");
+
+            Toast.makeText(this, added ? "Website installed as a WebApp" : "WebApp updated", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't install website: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
 
     private void saveFaviconToAppFile(String pageUrl, String encoded) {
         try {
             File file = new File(getFilesDir(), "webapps.json");
             if (!file.exists()) return;
             BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
-            StringBuilder raw = new StringBuilder(); String line;
+            StringBuilder raw = new StringBuilder();
+            String line;
             while ((line = reader.readLine()) != null) raw.append(line);
             reader.close();
             JSONArray apps = new JSONArray(raw.toString());
@@ -104,7 +359,6 @@ public class WebAppActivity extends Activity {
                 if (app == null) continue;
                 String savedUrl = app.optString("url", "");
                 if (savedUrl.equals(pageUrl) || sameSite(savedUrl, pageUrl)) {
-                    // A user-selected icon always takes precedence over the website favicon.
                     if (app.optString("customIcon", "").isEmpty() && app.optString("icon", "").isEmpty())
                         app.put("favicon", encoded);
                     break;
@@ -112,7 +366,9 @@ public class WebAppActivity extends Activity {
             }
             File temp = new File(getFilesDir(), "webapps.json.tmp");
             OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(temp), "UTF-8");
-            writer.write(apps.toString(2)); writer.flush(); writer.close();
+            writer.write(apps.toString(2));
+            writer.flush();
+            writer.close();
             if (file.exists()) file.delete();
             temp.renameTo(file);
         } catch (Exception ignored) {}
@@ -120,18 +376,20 @@ public class WebAppActivity extends Activity {
 
     private boolean sameSite(String first, String second) {
         try {
-            String a = android.net.Uri.parse(first).getHost();
-            String b = android.net.Uri.parse(second).getHost();
+            String a = Uri.parse(first).getHost();
+            String b = Uri.parse(second).getHost();
             return a != null && b != null && a.equalsIgnoreCase(b);
         } catch (Exception e) { return false; }
     }
 
-    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
     @Override public void onBackPressed() {
+        if (drawer != null && drawer.isShowing()) { drawer.dismiss(); return; }
         if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
+
     @Override protected void onDestroy() {
+        if (drawer != null) drawer.dismiss();
         if (web != null) { web.stopLoading(); web.destroy(); web = null; }
         super.onDestroy();
     }
