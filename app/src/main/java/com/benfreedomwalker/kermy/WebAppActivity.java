@@ -1,6 +1,8 @@
 package com.benfreedomwalker.kermy;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -9,6 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -18,11 +21,13 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
 import android.webkit.WebChromeClient;
+import android.webkit.DownloadListener;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.URLUtil;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -148,6 +153,30 @@ public class WebAppActivity extends Activity {
         web.getSettings().setDatabaseEnabled(true);
         web.getSettings().setLoadsImagesAutomatically(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(true);
+        web.setDownloadListener(new DownloadListener() {
+            @Override public void onDownloadStart(String url, String userAgent, String contentDisposition,
+                                                   String mimeType, long contentLength) {
+                enqueueDownload(url, userAgent, contentDisposition, mimeType);
+            }
+        });
+        web.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View view) {
+                WebView.HitTestResult hit = web.getHitTestResult();
+                if (hit == null) return false;
+                int type = hit.getType();
+                if (type != WebView.HitTestResult.IMAGE_TYPE &&
+                    type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false;
+                final String imageUrl = hit.getExtra();
+                if (imageUrl == null || imageUrl.trim().isEmpty()) return false;
+                new AlertDialog.Builder(WebAppActivity.this)
+                    .setItems(new String[] { "Save image" }, new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                            enqueueDownload(imageUrl, web.getSettings().getUserAgentString(), null, null);
+                        }
+                    }).show();
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("adblock_enabled", false) &&
@@ -218,6 +247,35 @@ public class WebAppActivity extends Activity {
         } else if (url != null && !url.isEmpty()) {
             if (addressBar != null) addressBar.setText(url);
             web.loadUrl(url);
+        }
+    }
+
+    private void enqueueDownload(String url, String userAgent, String contentDisposition, String mimeType) {
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme();
+            if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
+                Toast.makeText(this, "This download type isn't supported", Toast.LENGTH_LONG).show();
+                return;
+            }
+            DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            if (manager == null) throw new Exception("Download service unavailable");
+            String filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            DownloadManager.Request request = new DownloadManager.Request(uri);
+            request.setTitle(filename);
+            request.setDescription("Downloading with Kermy");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
+            if (mimeType != null && !mimeType.trim().isEmpty()) request.setMimeType(mimeType);
+            if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
+            String cookie = CookieManager.getInstance().getCookie(url);
+            if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(true);
+            manager.enqueue(request);
+            Toast.makeText(this, "Downloading to Downloads: " + filename, Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't start download: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
