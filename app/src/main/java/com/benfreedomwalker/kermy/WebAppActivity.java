@@ -16,6 +16,14 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.io.BufferedReader;
+import java.io.OutputStreamWriter;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class WebAppActivity extends Activity {
     private WebView web;
@@ -73,13 +81,51 @@ public class WebAppActivity extends Activity {
                     Bitmap scaled = Bitmap.createScaledBitmap(icon, 96, 96, true);
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     scaled.compress(Bitmap.CompressFormat.PNG, 100, out);
-                    getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putString("favicon_" + url.hashCode(),
-                        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).apply();
+                    String encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                    getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putString("favicon_" + url.hashCode(), encoded).apply();
+                    saveFaviconToAppFile(url, encoded);
                 } catch (Exception ignored) {}
             }
         });
         String url = getIntent().getStringExtra("url");
         if (url != null) web.loadUrl(url);
+    }
+
+
+    private void saveFaviconToAppFile(String pageUrl, String encoded) {
+        try {
+            File file = new File(getFilesDir(), "webapps.json");
+            if (!file.exists()) return;
+            BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+            StringBuilder raw = new StringBuilder(); String line;
+            while ((line = reader.readLine()) != null) raw.append(line);
+            reader.close();
+            JSONArray apps = new JSONArray(raw.toString());
+            for (int i = 0; i < apps.length(); i++) {
+                JSONObject app = apps.optJSONObject(i);
+                if (app == null) continue;
+                String savedUrl = app.optString("url", "");
+                if (savedUrl.equals(pageUrl) || sameSite(savedUrl, pageUrl)) {
+                    // A user-selected icon always takes precedence over the website favicon.
+                    if (app.optString("customIcon", "").isEmpty() && app.optString("icon", "").isEmpty())
+                        app.put("favicon", encoded);
+                    break;
+                }
+            }
+            File temp = new File(getFilesDir(), "webapps.json.tmp");
+            OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(temp), "UTF-8");
+            writer.write(apps.toString(2)); writer.flush(); writer.close();
+            if (file.exists()) file.delete();
+            temp.renameTo(file);
+        } catch (Exception ignored) {}
+    }
+
+    private boolean sameSite(String first, String second) {
+        try {
+            String a = android.net.Uri.parse(first).getHost();
+            String b = android.net.Uri.parse(second).getHost();
+            return a != null && b != null && a.equalsIgnoreCase(b);
+        } catch (Exception e) { return false; }
     }
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
