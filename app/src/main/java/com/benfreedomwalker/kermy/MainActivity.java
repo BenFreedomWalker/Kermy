@@ -2,7 +2,7 @@ package com.benfreedomwalker.kermy;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
+import android.widget.PopupMenu;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -10,7 +10,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -25,18 +24,26 @@ import android.widget.TextView;
 import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.io.ByteArrayInputStream;
-import java.util.Locale;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.util.UUID;
 
 public class MainActivity extends Activity {
     private static final String KEY_APPS = "items";
     private static final int PICK_ICON = 4102;
     private LinearLayout appList;
-    private TextView trash;
     private boolean gridMode = true;
-    private String pendingIconUri;
+    private String pendingIconPath;
+    private ImageView iconPreview;
     private EditText nameField;
     private EditText urlField;
+    private AlertDialog appDialog;
+    private int editingIndex = -1;
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
     private GradientDrawable shape(int color, int radius) {
@@ -61,12 +68,8 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.rgb(250,250,250));
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
-                view.setPadding(
-                    dp(18) + insets.getSystemWindowInsetLeft(),
-                    dp(16) + insets.getSystemWindowInsetTop(),
-                    dp(18) + insets.getSystemWindowInsetRight(),
-                    dp(12) + insets.getSystemWindowInsetBottom()
-                );
+                view.setPadding(dp(18)+insets.getSystemWindowInsetLeft(), dp(16)+insets.getSystemWindowInsetTop(),
+                    dp(18)+insets.getSystemWindowInsetRight(), dp(12)+insets.getSystemWindowInsetBottom());
                 return insets;
             }
         });
@@ -82,35 +85,7 @@ public class MainActivity extends Activity {
         settings.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showSettings(); } });
         top.addView(settings);
         root.addView(top);
-
-        TextView subtitle = text("Your websites, as apps.", 14, Color.DKGRAY);
-        root.addView(subtitle);
-
-        trash = text("🗑  Drop here to delete", 16, Color.WHITE);
-        trash.setGravity(Gravity.CENTER);
-        trash.setPadding(dp(12), dp(14), dp(12), dp(14));
-        trash.setBackground(shape(Color.rgb(190,35,45), 14));
-        trash.setVisibility(View.GONE);
-        trash.setOnDragListener(new View.OnDragListener() {
-            @Override public boolean onDrag(View v, android.view.DragEvent event) {
-                if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENTERED) {
-                    trash.setBackground(shape(Color.rgb(235,45,55), 14));
-                } else if (event.getAction() == android.view.DragEvent.ACTION_DRAG_EXITED) {
-                    trash.setBackground(shape(Color.rgb(190,35,45), 14));
-                } else if (event.getAction() == android.view.DragEvent.ACTION_DROP) {
-                    try {
-                        int index = Integer.parseInt(event.getClipData().getItemAt(0).getText().toString());
-                        deleteApp(index);
-                    } catch (Exception ignored) {}
-                } else if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED) {
-                    trash.setVisibility(View.GONE);
-                }
-                return true;
-            }
-        });
-        LinearLayout.LayoutParams trashLp = new LinearLayout.LayoutParams(-1, -2);
-        trashLp.topMargin = dp(12);
-        root.addView(trash, trashLp);
+        root.addView(text("Your websites, as apps.", 14, Color.DKGRAY));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -128,11 +103,10 @@ public class MainActivity extends Activity {
         add.setGravity(Gravity.CENTER);
         add.setPadding(dp(16), dp(10), dp(16), dp(10));
         add.setBackground(shape(Color.rgb(255,224,130), 24));
-        add.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showCreateDialog(); } });
+        add.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showAppDialog(null, -1); } });
         header.addView(add);
         LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(-1, -2);
-        headerLp.topMargin = dp(22);
-        headerLp.bottomMargin = dp(12);
+        headerLp.topMargin = dp(22); headerLp.bottomMargin = dp(12);
         root.addView(header, headerLp);
 
         ScrollView scroll = new ScrollView(this);
@@ -146,22 +120,44 @@ public class MainActivity extends Activity {
         renderApps();
     }
 
-    private android.content.SharedPreferences prefs() {
-        return getSharedPreferences("kermy_apps", MODE_PRIVATE);
-    }
+    private android.content.SharedPreferences prefs() { return getSharedPreferences("kermy_apps", MODE_PRIVATE); }
+
+    // The JSON file in app-private storage survives normal APK upgrades.
     private JSONArray apps() {
+        File file = new File(getFilesDir(), "webapps.json");
+        if (file.exists()) {
+            try {
+                BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+                StringBuilder value = new StringBuilder(); String line;
+                while ((line = reader.readLine()) != null) value.append(line);
+                reader.close();
+                return new JSONArray(value.toString());
+            } catch (Exception ignored) {}
+        }
         try {
-            String saved = prefs().getString(KEY_APPS, null);
-            if (saved == null) {
-                saved = getPreferences(0).getString(KEY_APPS, "[]");
-                prefs().edit().putString(KEY_APPS, saved).apply();
-            }
-            return new JSONArray(saved);
+            String legacy = prefs().getString(KEY_APPS, null);
+            if (legacy == null) legacy = getPreferences(0).getString(KEY_APPS, "[]");
+            JSONArray migrated = new JSONArray(legacy);
+            saveApps(migrated);
+            return migrated;
         } catch (Exception e) { return new JSONArray(); }
     }
+
     private void saveApps(JSONArray data) {
-        prefs().edit().putString(KEY_APPS, data.toString()).apply();
+        try {
+            File temp = new File(getFilesDir(), "webapps.json.tmp");
+            OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(temp), "UTF-8");
+            writer.write(data.toString(2)); writer.flush(); writer.close();
+            File target = new File(getFilesDir(), "webapps.json");
+            if (target.exists()) target.delete();
+            if (!temp.renameTo(target)) throw new Exception("Could not replace app data file");
+            prefs().edit().putString(KEY_APPS, data.toString()).apply();
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't save WebApps: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
+
+    @Override protected void onResume() { super.onResume(); if (appList != null) renderApps(); }
 
     private void renderApps() {
         appList.removeAllViews();
@@ -176,26 +172,26 @@ public class MainActivity extends Activity {
         if (gridMode) {
             GridLayout grid = new GridLayout(this);
             grid.setColumnCount(4);
+            grid.setAlignmentMode(GridLayout.ALIGN_BOUNDS);
+            grid.setUseDefaultMargins(false);
             for (int i = 0; i < data.length(); i++) {
                 JSONObject item = data.optJSONObject(i);
                 if (item == null) continue;
                 View cell = makeAppView(item, i, true);
-                GridLayout.LayoutParams p = new GridLayout.LayoutParams();
-                p.width = 0;
-                p.height = dp(112);
-                p.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+                GridLayout.LayoutParams p = new GridLayout.LayoutParams(
+                    GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1, 1f));
+                p.width = 0; p.height = dp(112);
                 p.setMargins(dp(2), dp(4), dp(2), dp(8));
                 grid.addView(cell, p);
             }
-            appList.addView(grid);
+            appList.addView(grid, new LinearLayout.LayoutParams(-1, -2));
         } else {
             for (int i = 0; i < data.length(); i++) {
                 JSONObject item = data.optJSONObject(i);
                 if (item == null) continue;
                 View row = makeAppView(item, i, false);
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-                p.bottomMargin = dp(9);
-                appList.addView(row, p);
+                p.bottomMargin = dp(9); appList.addView(row, p);
             }
         }
     }
@@ -204,174 +200,178 @@ public class MainActivity extends Activity {
         final String name = item.optString("name", "WebApp");
         final String url = item.optString("url", "");
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        if (!grid) {
-            box.setOrientation(LinearLayout.HORIZONTAL);
-            box.setGravity(Gravity.CENTER_VERTICAL);
-            box.setPadding(dp(12), dp(10), dp(12), dp(10));
-            box.setBackground(shape(Color.WHITE, 15));
-        } else {
-            box.setPadding(dp(2), dp(4), dp(2), dp(4));
-        }
+        box.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        box.setGravity(grid ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
+        if (!grid) { box.setPadding(dp(12), dp(10), dp(12), dp(10)); box.setBackground(shape(Color.WHITE, 15)); }
+        else box.setPadding(dp(2), dp(4), dp(2), dp(4));
+
         ImageView icon = new ImageView(this);
         icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
         icon.setBackground(shape(Color.rgb(238,238,238), 15));
-        loadIcon(icon, item, url);
+        loadIcon(icon, item);
         int iconSize = grid ? dp(58) : dp(50);
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
         if (!grid) iconLp.rightMargin = dp(13);
         box.addView(icon, iconLp);
 
         TextView label = text(name, grid ? 12 : 15, Color.rgb(35,35,35));
-        label.setGravity(Gravity.CENTER);
-        label.setMaxLines(2);
-        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setGravity(grid ? Gravity.CENTER : Gravity.LEFT);
+        label.setMaxLines(2); label.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (grid) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(7);
-            box.addView(label, lp);
+            lp.topMargin = dp(7); box.addView(label, lp);
         } else {
-            LinearLayout labels = new LinearLayout(this);
-            labels.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
             labels.addView(label);
             TextView address = text(url, 11, Color.GRAY);
-            address.setSingleLine(true);
-            address.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            labels.addView(address);
-            label.setGravity(Gravity.LEFT);
-            box.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+            address.setSingleLine(true); address.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            labels.addView(address); box.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         }
         box.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { openApp(name, url); } });
         box.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View v) {
-                ClipData clip = ClipData.newPlainText("app-index", String.valueOf(index));
-                View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
-                trash.setVisibility(View.VISIBLE);
-                if (Build.VERSION.SDK_INT >= 24) v.startDragAndDrop(clip, shadow, null, 0);
-                else v.startDrag(clip, shadow, null, 0);
-                return true;
+                PopupMenu menu = new PopupMenu(MainActivity.this, v);
+                menu.getMenu().add("Edit").setOnMenuItemClickListener(item -> { showAppDialog(apps().optJSONObject(index), index); return true; });
+                menu.getMenu().add("Delete").setOnMenuItemClickListener(item -> {
+                    new AlertDialog.Builder(MainActivity.this).setTitle("Delete " + name + "?")
+                        .setMessage("This removes the WebApp from Kermy.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete", (dialog, which) -> deleteApp(index)).show();
+                    return true;
+                });
+                menu.show(); return true;
             }
         });
         return box;
     }
 
-    private void loadIcon(ImageView view, JSONObject item, String url) {
-        String custom = item.optString("icon", "");
+    private void loadIcon(ImageView view, JSONObject item) {
+        String custom = item.optString("customIcon", "");
         try {
             if (!custom.isEmpty()) {
-                view.setImageURI(Uri.parse(custom));
-                if (view.getDrawable() != null) return;
+                Bitmap b = BitmapFactory.decodeFile(new File(getFilesDir(), custom).getAbsolutePath());
+                if (b != null) { view.setImageBitmap(b); return; }
+            }
+            // Backward compatibility with previously saved URI-based custom icons.
+            String oldUri = item.optString("icon", "");
+            if (!oldUri.isEmpty()) { view.setImageURI(Uri.parse(oldUri)); if (view.getDrawable() != null) return; }
+            String favicon = item.optString("favicon", "");
+            if (!favicon.isEmpty()) {
+                byte[] bytes = android.util.Base64.decode(favicon, android.util.Base64.DEFAULT);
+                Bitmap b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (b != null) { view.setImageBitmap(b); return; }
+            }
+            String legacy = prefs().getString("favicon_" + item.optString("url", "").hashCode(), "");
+            if (!legacy.isEmpty()) {
+                byte[] bytes = android.util.Base64.decode(legacy, android.util.Base64.DEFAULT);
+                Bitmap b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (b != null) { view.setImageBitmap(b); return; }
             }
         } catch (Exception ignored) {}
-        String encoded = getPreferences(0).getString("favicon_" + url.hashCode(), "");
-        if (!encoded.isEmpty()) {
-            try {
-                byte[] bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
-                view.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.length));
-                return;
-            } catch (Exception ignored) {}
-        }
         view.setImageResource(android.R.drawable.sym_def_app_icon);
     }
 
     private void deleteApp(int index) {
         JSONArray data = apps();
         if (index >= 0 && index < data.length()) {
-            data.remove(index);
-            saveApps(data);
-            Toast.makeText(this, "WebApp deleted", Toast.LENGTH_SHORT).show();
-            renderApps();
+            data.remove(index); saveApps(data);
+            Toast.makeText(this, "WebApp deleted", Toast.LENGTH_SHORT).show(); renderApps();
         }
     }
 
-    private void showCreateDialog() {
-        pendingIconUri = null;
+    private void showAppDialog(JSONObject existing, int index) {
+        editingIndex = index;
+        pendingIconPath = existing == null ? null : existing.optString("customIcon", null);
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(20), dp(8), dp(20), 0);
-        nameField = new EditText(this);
-        nameField.setSingleLine(true);
-        nameField.setHint("App name (e.g. Wikipedia)");
-        urlField = new EditText(this);
-        urlField.setSingleLine(true);
-        urlField.setHint("Website URL (https://...)");
+        nameField = new EditText(this); nameField.setSingleLine(true); nameField.setHint("App name");
+        urlField = new EditText(this); urlField.setSingleLine(true); urlField.setHint("Website URL (https://...)");
         urlField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        Button choose = new Button(this);
-        choose.setText("Choose custom icon");
+        if (existing != null) { nameField.setText(existing.optString("name", "")); urlField.setText(existing.optString("url", "")); }
+
+        iconPreview = new ImageView(this);
+        iconPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iconPreview.setBackground(shape(Color.rgb(238,238,238), 14));
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(dp(64), dp(64));
+        previewLp.gravity = Gravity.CENTER_HORIZONTAL; previewLp.topMargin = dp(8);
+        fields.addView(iconPreview, previewLp);
+        if (existing != null) loadIcon(iconPreview, existing);
+        else iconPreview.setImageResource(android.R.drawable.sym_def_app_icon);
+
+        Button choose = new Button(this); choose.setText("Choose custom icon");
         choose.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("image/*");
+                pick.addCategory(Intent.CATEGORY_OPENABLE); pick.setType("image/*");
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 startActivityForResult(pick, PICK_ICON);
             }
         });
-        fields.addView(nameField);
-        fields.addView(urlField);
-        fields.addView(choose);
-        new AlertDialog.Builder(this).setTitle("Create WebApp").setView(fields)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Create", new android.content.DialogInterface.OnClickListener() {
-                @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                    String address = urlField.getText().toString().trim();
-                    if (address.isEmpty()) return;
-                    if (!address.matches("(?i)^https?://.*")) address = "https://" + address;
-                    String label = nameField.getText().toString().trim();
-                    if (label.isEmpty()) {
-                        try { label = Uri.parse(address).getHost(); } catch (Exception ignored) {}
-                    }
-                    if (label == null || label.isEmpty()) label = address;
-                    JSONArray data = apps();
-                    JSONObject item = new JSONObject();
-                    try {
-                        item.put("name", label);
-                        item.put("url", address);
-                        if (pendingIconUri != null) item.put("icon", pendingIconUri);
-                        data.put(item);
-                    } catch (Exception ignored) {}
-                    saveApps(data);
-                    renderApps();
-                }
-            }).show();
+        fields.addView(nameField); fields.addView(urlField); fields.addView(choose);
+        appDialog = new AlertDialog.Builder(this).setTitle(existing == null ? "Create WebApp" : "Edit WebApp")
+            .setView(fields).setNegativeButton("Cancel", null)
+            .setPositiveButton(existing == null ? "Create" : "Save", null).create();
+        appDialog.setOnShowListener(dialog -> appDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> saveDialogApp()));
+        appDialog.show();
+    }
+
+    private void saveDialogApp() {
+        String address = urlField.getText().toString().trim();
+        if (address.isEmpty()) { urlField.setError("Enter a website URL"); return; }
+        if (!address.matches("(?i)^https?://.*")) address = "https://" + address;
+        String label = nameField.getText().toString().trim();
+        if (label.isEmpty()) { label = Uri.parse(address).getHost(); }
+        if (label == null || label.isEmpty()) label = address;
+        JSONArray data = apps();
+        JSONObject item = editingIndex >= 0 ? data.optJSONObject(editingIndex) : new JSONObject();
+        if (item == null) item = new JSONObject();
+        try {
+            item.put("name", label); item.put("url", address);
+            if (pendingIconPath != null) item.put("customIcon", pendingIconPath);
+            else if (editingIndex < 0) item.remove("customIcon");
+            if (editingIndex < 0) data.put(item);
+            saveApps(data); renderApps(); appDialog.dismiss();
+        } catch (Exception ignored) {}
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_ICON && resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
-            try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-            catch (Exception ignored) {}
-            pendingIconUri = uri.toString();
-            Toast.makeText(this, "Custom icon selected", Toast.LENGTH_SHORT).show();
+            try {
+                InputStream in = getContentResolver().openInputStream(uri);
+                Bitmap bitmap = BitmapFactory.decodeStream(in); if (in != null) in.close();
+                if (bitmap == null) throw new Exception("Unsupported image");
+                File dir = new File(getFilesDir(), "icons"); dir.mkdirs();
+                String filename = "icon_" + UUID.randomUUID().toString() + ".png";
+                FileOutputStream out = new FileOutputStream(new File(dir, filename));
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out); out.flush(); out.close();
+                pendingIconPath = "icons/" + filename;
+                iconPreview.setImageBitmap(bitmap);
+                Toast.makeText(this, "Custom icon ready — save to apply", Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Toast.makeText(this, "Couldn't load that image", Toast.LENGTH_LONG).show();
+            }
         }
     }
 
     private void showSettings() {
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(10), dp(20), dp(4));
-        CheckBox blocker = new CheckBox(this);
-        blocker.setText("Block ads and trackers");
-        blocker.setTextSize(16);
-        blocker.setChecked(prefs().getBoolean("adblock_enabled", false));
-        panel.addView(blocker);
+        CheckBox blocker = new CheckBox(this); blocker.setText("Block ads and trackers");
+        blocker.setTextSize(16); blocker.setChecked(prefs().getBoolean("adblock_enabled", false)); panel.addView(blocker);
         TextView info = text("Uses downloadable hosts lists. Blocking applies inside Kermy WebApps.", 12, Color.GRAY);
-        LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(-1, -2);
-        infoLp.topMargin = dp(4);
-        panel.addView(info, infoLp);
+        LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(-1, -2); infoLp.topMargin = dp(4); panel.addView(info, infoLp);
         new AlertDialog.Builder(this).setTitle("Settings").setView(panel)
             .setNeutralButton("Update blocklists", new android.content.DialogInterface.OnClickListener() {
                 @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                    Blocker.update(MainActivity.this, new Runnable() {
-                        @Override public void run() { runOnUiThread(new Runnable() {
-                            @Override public void run() { Toast.makeText(MainActivity.this, "Ad blocklists updated", Toast.LENGTH_LONG).show(); }
-                        }); }
-                    });
+                    Blocker.update(MainActivity.this, new Runnable() { @Override public void run() { runOnUiThread(new Runnable() {
+                        @Override public void run() { Toast.makeText(MainActivity.this, "Ad blocklists updated", Toast.LENGTH_LONG).show(); }
+                    }); }});
                     Toast.makeText(MainActivity.this, "Updating blocklists…", Toast.LENGTH_SHORT).show();
                 }
-            })
-            .setNegativeButton("Close", null)
+            }).setNegativeButton("Close", null)
             .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
                 @Override public void onClick(android.content.DialogInterface dialog, int which) {
                     prefs().edit().putBoolean("adblock_enabled", blocker.isChecked()).apply();
@@ -382,8 +382,6 @@ public class MainActivity extends Activity {
 
     private void openApp(String name, String url) {
         Intent intent = new Intent(this, WebAppActivity.class);
-        intent.putExtra("name", name);
-        intent.putExtra("url", url);
-        startActivity(intent);
+        intent.putExtra("name", name); intent.putExtra("url", url); startActivity(intent);
     }
 }
