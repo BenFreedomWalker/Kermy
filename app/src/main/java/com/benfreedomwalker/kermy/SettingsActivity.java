@@ -251,6 +251,37 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         root.addView(engineCard, cardLp);
 
+        TextView menuHeading = text("MAIN MENU", 12, Color.GRAY);
+        menuHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        sectionLp = new LinearLayout.LayoutParams(-1, -2);
+        sectionLp.topMargin = dp(24); sectionLp.bottomMargin = dp(10);
+        root.addView(menuHeading, sectionLp);
+        LinearLayout sortCard = new LinearLayout(this);
+        sortCard.setOrientation(LinearLayout.VERTICAL);
+        sortCard.setPadding(dp(16), dp(14), dp(16), dp(12));
+        sortCard.setBackground(shape(card, 16));
+        TextView sortTitle = text("Sort WebApps", 16, fg);
+        sortCard.addView(sortTitle);
+        TextView sortInfo = text("Choose how WebApps are arranged on the home screen.", 12, Color.GRAY);
+        LinearLayout.LayoutParams sortInfoLp = new LinearLayout.LayoutParams(-1, -2);
+        sortInfoLp.topMargin = dp(4); sortCard.addView(sortInfo, sortInfoLp);
+        RadioGroup sorting = new RadioGroup(this);
+        sorting.setOrientation(RadioGroup.VERTICAL);
+        RadioButton added = new RadioButton(this); added.setText("Recently added (default order)"); added.setId(11);
+        RadioButton ascending = new RadioButton(this); ascending.setText("Name (A–Z)"); ascending.setId(12);
+        RadioButton descending = new RadioButton(this); descending.setText("Name (Z–A)"); descending.setId(13);
+        sorting.addView(added); sorting.addView(ascending); sorting.addView(descending);
+        String sortOrder = prefs().getString("sort_order", "added");
+        sorting.check(sortOrder.equals("name_asc") ? 12 : sortOrder.equals("name_desc") ? 13 : 11);
+        sorting.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(RadioGroup group, int checkedId) {
+                String value = checkedId == 12 ? "name_asc" : checkedId == 13 ? "name_desc" : "added";
+                prefs().edit().putString("sort_order", value).apply();
+            }
+        });
+        sortCard.addView(sorting);
+        root.addView(sortCard);
+
         TextView privacy = text("PRIVACY", 12, Color.GRAY);
         privacy.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         sectionLp = new LinearLayout.LayoutParams(-1, -2);
