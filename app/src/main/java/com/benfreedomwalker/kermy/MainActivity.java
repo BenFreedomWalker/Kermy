@@ -712,39 +712,8 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 int saved = 0;
                 for (int i = 0; i < urls.size(); i++) {
-                    String address = urls.get(i);
-                    Bitmap bitmap = null;
-                    HttpURLConnection connection = null;
-                    try {
-                        URL page = new URL(address);
-                        URL iconUrl = new URL(page.getProtocol(), page.getHost(), page.getPort(), "/favicon.ico");
-                        connection = (HttpURLConnection) iconUrl.openConnection();
-                        connection.setConnectTimeout(6000);
-                        connection.setReadTimeout(6000);
-                        connection.setInstanceFollowRedirects(true);
-                        connection.setRequestProperty("User-Agent", "Mozilla/5.0");
-                        InputStream stream = connection.getInputStream();
-                        bitmap = BitmapFactory.decodeStream(stream);
-                        stream.close();
-                    } catch (Exception ignored) {
-                    } finally {
-                        if (connection != null) connection.disconnect();
-                    }
-                    if (bitmap == null) {
-                        try {
-                            String host = new URL(address).getHost();
-                            URL fallback = new URL("https://www.google.com/s2/favicons?domain=" +
-                                java.net.URLEncoder.encode(host, "UTF-8") + "&sz=128");
-                            HttpURLConnection fallbackConnection = (HttpURLConnection) fallback.openConnection();
-                            fallbackConnection.setConnectTimeout(6000);
-                            fallbackConnection.setReadTimeout(6000);
-                            fallbackConnection.setInstanceFollowRedirects(true);
-                            InputStream stream = fallbackConnection.getInputStream();
-                            bitmap = BitmapFactory.decodeStream(stream);
-                            stream.close();
-                            fallbackConnection.disconnect();
-                        } catch (Exception ignored) {}
-                    }
+                    final String address = urls.get(i);
+                    Bitmap bitmap = FaviconFetcher.fetch(address);
                     if (bitmap == null) continue;
                     try {
                         File dir = new File(getFilesDir(), "icons");
@@ -752,21 +721,17 @@ public class MainActivity extends Activity {
                         String filename = "import_" + UUID.randomUUID().toString() + ".png";
                         FileOutputStream out = new FileOutputStream(new File(dir, filename));
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
-                        out.flush();
-                        out.close();
+                        out.flush(); out.close();
                         final String path = "icons/" + filename;
-                        final String targetUrl = address;
                         runOnUiThread(new Runnable() {
                             @Override public void run() {
                                 JSONArray latest = apps();
                                 for (int j = 0; j < latest.length(); j++) {
                                     JSONObject entry = latest.optJSONObject(j);
-                                    if (entry != null && entry.optString("url", "").equalsIgnoreCase(targetUrl) &&
+                                    if (entry != null && entry.optString("url", "").equalsIgnoreCase(address) &&
                                         entry.optString("customIcon", "").isEmpty()) {
                                         try { entry.put("websiteIcon", path); } catch (Exception ignored) {}
-                                        saveApps(latest);
-                                        renderApps();
-                                        break;
+                                        saveApps(latest); renderApps(); break;
                                     }
                                 }
                             }
@@ -777,7 +742,7 @@ public class MainActivity extends Activity {
                 final int count = saved;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
-                        Toast.makeText(MainActivity.this, "Fetched " + count + " website icons", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, "Fetched " + count + " high-resolution website icons", Toast.LENGTH_LONG).show();
                     }
                 });
             }
