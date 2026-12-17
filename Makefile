@@ -6,6 +6,7 @@ TOOLS := $(ANDROID_HOME)/build-tools/$(BUILD_TOOLS)
 ANDROID_JAR := $(ANDROID_HOME)/platforms/$(PLATFORM)/android.jar
 DEBUG_KEYSTORE := $(HOME)/.android/debug.keystore
 SRC := $(shell find app/src/main/java -name '*.java')
+RES := $(shell find app/src/main/res -type f)
 
 .PHONY: all clean install
 .ONESHELL:
@@ -21,7 +22,8 @@ all:
 		keytool -genkeypair -v -keystore "$(DEBUG_KEYSTORE)" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 	fi
 	mkdir -p $(OUT)
-	$(TOOLS)/aapt2 link -o $(OUT)/base.apk -I $(ANDROID_JAR) --manifest app/src/main/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 35
+	$(TOOLS)/aapt2 compile --dir app/src/main/res -o $(OUT)/resources.zip
+	$(TOOLS)/aapt2 link -o $(OUT)/base.apk -I $(ANDROID_JAR) --manifest app/src/main/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 35 -R $(OUT)/resources.zip
 	(cd $(OUT) && zip -q -u base.apk classes.dex)
 	$(TOOLS)/zipalign -f 4 $(OUT)/base.apk $(OUT)/Kermy.apk
 	$(TOOLS)/apksigner sign --ks $(DEBUG_KEYSTORE) --ks-pass pass:android --key-pass pass:android $(OUT)/Kermy.apk
