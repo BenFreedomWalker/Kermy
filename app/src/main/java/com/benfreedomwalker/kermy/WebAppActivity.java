@@ -208,7 +208,14 @@ public class WebAppActivity extends Activity {
         });
 
         String url = getIntent().getStringExtra("url");
-        if (url != null && !url.isEmpty()) web.loadUrl(url);
+        String query = getIntent().getStringExtra("query");
+        if (query != null && !query.trim().isEmpty()) {
+            addressBar.setText(query);
+            navigateFromAddress(query);
+        } else if (url != null && !url.isEmpty()) {
+            addressBar.setText(url);
+            web.loadUrl(url);
+        }
     }
 
     private void navigateFromAddress(String input) {
