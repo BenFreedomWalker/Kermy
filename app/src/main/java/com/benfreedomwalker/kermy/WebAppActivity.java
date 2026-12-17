@@ -48,6 +48,7 @@ public class WebAppActivity extends Activity {
     private PopupWindow drawer;
     private String currentIconBase64 = "";
     private String searchEngine = "Google";
+    private boolean webAppMode;
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -79,11 +80,22 @@ public class WebAppActivity extends Activity {
         );
 
         searchEngine = getSharedPreferences("kermy_apps", MODE_PRIVATE).getString("search_engine", "Google");
+        webAppMode = getIntent().hasExtra("name") && getIntent().hasExtra("url");
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
         root.setPadding(dp(8), dp(6), dp(8), dp(4));
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
+                view.setPadding(dp(8) + insets.getSystemWindowInsetLeft(),
+                    dp(6) + insets.getSystemWindowInsetTop(),
+                    dp(8) + insets.getSystemWindowInsetRight(),
+                    dp(4) + insets.getSystemWindowInsetBottom());
+                return insets;
+            }
+        });
+        if (!webAppMode) {
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
@@ -114,6 +126,7 @@ public class WebAppActivity extends Activity {
             @Override public void onClick(View v) { showDrawer(); }
         });
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
@@ -181,7 +194,7 @@ public class WebAppActivity extends Activity {
         setContentView(root);
         root.requestApplyInsets();
 
-        addressBar.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+        if (addressBar != null) addressBar.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override public boolean onEditorAction(TextView view, int actionId, KeyEvent event) {
                 if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH ||
                     (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
@@ -195,10 +208,10 @@ public class WebAppActivity extends Activity {
         String url = getIntent().getStringExtra("url");
         String query = getIntent().getStringExtra("query");
         if (query != null && !query.trim().isEmpty()) {
-            addressBar.setText(query);
+            if (addressBar != null) addressBar.setText(query);
             navigateFromAddress(query);
         } else if (url != null && !url.isEmpty()) {
-            addressBar.setText(url);
+            if (addressBar != null) addressBar.setText(url);
             web.loadUrl(url);
         }
     }
@@ -206,8 +219,10 @@ public class WebAppActivity extends Activity {
     private void navigateFromAddress(String input) {
         String value = input == null ? "" : input.trim();
         if (value.isEmpty()) return;
-        ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(addressBar.getWindowToken(), 0);
-        addressBar.clearFocus();
+        if (addressBar != null) {
+            ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(addressBar.getWindowToken(), 0);
+            addressBar.clearFocus();
+        }
         String destination;
         if (value.matches("(?i)^https?://.*")) {
             destination = value;
