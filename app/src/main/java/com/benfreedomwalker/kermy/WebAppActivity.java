@@ -42,7 +42,7 @@ public class WebAppActivity extends Activity {
         web.getSettings().setMediaPlaybackRequiresUserGesture(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (getPreferences(0).getBoolean("adblock_enabled", false) &&
+                if (getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("adblock_enabled", false) &&
                     Blocker.isBlocked(WebAppActivity.this, request.getUrl().getHost())) {
                     return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 }
@@ -73,7 +73,7 @@ public class WebAppActivity extends Activity {
                     Bitmap scaled = Bitmap.createScaledBitmap(icon, 96, 96, true);
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     scaled.compress(Bitmap.CompressFormat.PNG, 100, out);
-                    getPreferences(0).edit().putString("favicon_" + url.hashCode(),
+                    getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putString("favicon_" + url.hashCode(),
                         Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).apply();
                 } catch (Exception ignored) {}
             }
