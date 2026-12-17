@@ -8,6 +8,7 @@
         android:label="Kermy"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
+        <activity android:name=".SettingsActivity" android:exported="false" />
         <activity
             android:name=".WebAppActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
