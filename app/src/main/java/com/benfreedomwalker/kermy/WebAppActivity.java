@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -55,6 +57,11 @@ public class WebAppActivity extends Activity {
     private String currentIconBase64 = "";
     private String searchEngine = "Google";
     private boolean webAppMode;
+    private static final int REQUEST_DOWNLOAD_PERMISSION = 8201;
+    private String pendingDownloadUrl;
+    private String pendingDownloadAgent;
+    private String pendingDownloadDisposition;
+    private String pendingDownloadMime;
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -251,6 +258,15 @@ public class WebAppActivity extends Activity {
     }
 
     private void enqueueDownload(String url, String userAgent, String contentDisposition, String mimeType) {
+        if (Build.VERSION.SDK_INT <= 28 &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            pendingDownloadUrl = url;
+            pendingDownloadAgent = userAgent;
+            pendingDownloadDisposition = contentDisposition;
+            pendingDownloadMime = mimeType;
+            requestPermissions(new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQUEST_DOWNLOAD_PERMISSION);
+            return;
+        }
         try {
             Uri uri = Uri.parse(url);
             String scheme = uri.getScheme();
@@ -276,6 +292,21 @@ public class WebAppActivity extends Activity {
             Toast.makeText(this, "Downloading to Downloads: " + filename, Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             Toast.makeText(this, "Couldn't start download: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_DOWNLOAD_PERMISSION) return;
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            String url = pendingDownloadUrl;
+            String agent = pendingDownloadAgent;
+            String disposition = pendingDownloadDisposition;
+            String mime = pendingDownloadMime;
+            pendingDownloadUrl = null;
+            enqueueDownload(url, agent, disposition, mime);
+        } else {
+            Toast.makeText(this, "Storage permission is needed to save downloads", Toast.LENGTH_LONG).show();
         }
     }
 
