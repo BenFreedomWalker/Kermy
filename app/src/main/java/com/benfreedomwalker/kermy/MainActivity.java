@@ -5,6 +5,10 @@ import android.app.AlertDialog;
 import android.widget.PopupMenu;
 import android.widget.PopupWindow;
 import android.content.Intent;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.drawable.Icon;
+import android.os.Build;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -324,6 +328,12 @@ public class MainActivity extends Activity {
                 menu.getMenu().add("Edit").setOnMenuItemClickListener(new android.view.MenuItem.OnMenuItemClickListener() {
                     @Override public boolean onMenuItemClick(android.view.MenuItem item) {
                         showAppDialog(apps().optJSONObject(index), index); return true;
+                    }
+                });
+                menu.getMenu().add("Add to Home screen").setOnMenuItemClickListener(new android.view.MenuItem.OnMenuItemClickListener() {
+                    @Override public boolean onMenuItemClick(android.view.MenuItem item) {
+                        addWebAppToHomeScreen(name, url);
+                        return true;
                     }
                 });
                 menu.getMenu().add("Delete").setOnMenuItemClickListener(new android.view.MenuItem.OnMenuItemClickListener() {
@@ -760,6 +770,53 @@ public class MainActivity extends Activity {
                 });
             }
         }, "Kermy-Import-Icons").start();
+    }
+
+    private void addWebAppToHomeScreen(String name, String url) {
+        Intent launch = new Intent(this, WebAppActivity.class);
+        launch.setAction(Intent.ACTION_VIEW);
+        launch.putExtra("name", name);
+        launch.putExtra("url", url);
+        String shortcutId = "webapp_" + Integer.toHexString(url.hashCode());
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                ShortcutManager manager = (ShortcutManager) getSystemService(SHORTCUT_SERVICE);
+                if (manager == null || !manager.isRequestPinShortcutSupported()) {
+                    Toast.makeText(this, "Your launcher doesn't support pinned shortcuts", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Bitmap shortcutBitmap = null;
+                JSONArray data = apps();
+                for (int i = 0; i < data.length(); i++) {
+                    JSONObject entry = data.optJSONObject(i);
+                    if (entry != null && entry.optString("url", "").equalsIgnoreCase(url)) {
+                        String path = entry.optString("customIcon", "");
+                        if (path.isEmpty()) path = entry.optString("websiteIcon", "");
+                        if (!path.isEmpty()) shortcutBitmap = BitmapFactory.decodeFile(new File(getFilesDir(), path).getAbsolutePath());
+                        break;
+                    }
+                }
+                if (shortcutBitmap == null) shortcutBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.icon);
+                ShortcutInfo shortcut = new ShortcutInfo.Builder(this, shortcutId)
+                    .setShortLabel(name.length() > 25 ? name.substring(0, 25) : name)
+                    .setLongLabel(name)
+                    .setIcon(Icon.createWithBitmap(shortcutBitmap))
+                    .setIntent(launch)
+                    .build();
+                manager.requestPinShortcut(shortcut, null);
+                Toast.makeText(this, "Home screen shortcut requested", Toast.LENGTH_SHORT).show();
+            } else {
+                Intent install = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
+                install.putExtra(Intent.EXTRA_SHORTCUT_INTENT, launch);
+                install.putExtra(Intent.EXTRA_SHORTCUT_NAME, name);
+                install.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
+                    Intent.ShortcutIconResource.fromContext(this, R.mipmap.icon));
+                sendBroadcast(install);
+                Toast.makeText(this, "Shortcut request sent", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't create home screen shortcut", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void openApp(String name, String url) {
