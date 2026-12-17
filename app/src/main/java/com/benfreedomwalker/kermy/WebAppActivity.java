@@ -3,6 +3,10 @@ package com.benfreedomwalker.kermy;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.ContentValues;
 import android.content.ContentResolver;
@@ -19,6 +23,7 @@ import android.os.SystemClock;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -73,6 +78,8 @@ public class WebAppActivity extends Activity {
     private String pendingBlobName;
     private String pendingBlobMime;
     private long lastWebTouchTime;
+    private ValueCallback<Uri[]> pendingFileChooser;
+    private static final int REQUEST_FILE_CHOOSER = 8202;
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -225,6 +232,30 @@ public class WebAppActivity extends Activity {
         });
 
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                    FileChooserParams params) {
+                if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
+                pendingFileChooser = callback;
+                try {
+                    Intent content = new Intent(Intent.ACTION_GET_CONTENT);
+                    content.addCategory(Intent.CATEGORY_OPENABLE);
+                    content.setType("*/*");
+                    String[] accept = params == null ? null : params.getAcceptTypes();
+                    if (accept != null && accept.length == 1 && accept[0] != null &&
+                        !accept[0].trim().isEmpty() && !accept[0].equals("*/*")) content.setType(accept[0]);
+                    content.putExtra(Intent.EXTRA_MIME_TYPES, accept);
+                    content.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                        params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                    Intent chooser = Intent.createChooser(content, "Choose file");
+                    startActivityForResult(chooser, REQUEST_FILE_CHOOSER);
+                    return true;
+                } catch (Exception e) {
+                    pendingFileChooser = null;
+                    callback.onReceiveValue(null);
+                    Toast.makeText(WebAppActivity.this, "No file picker available", Toast.LENGTH_LONG).show();
+                    return false;
+                }
+            }
             @Override public void onProgressChanged(WebView view, int value) {
                 progress.setProgress(value);
                 progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
@@ -279,7 +310,7 @@ public class WebAppActivity extends Activity {
 
 
     private void saveStreamToDownloads(InputStream input, String filename, String mimeType) throws Exception {
-        String cleanName = filename == null ? "download" : filename.replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+        String cleanName = filename == null ? "download" : filename.replaceAll("[/\\\\\\\\\\\\:*?\"<>|]", "_").trim();
         if (cleanName.isEmpty()) cleanName = "download";
         String type = mimeType == null || mimeType.isEmpty() ? "application/octet-stream" : mimeType;
         try {
@@ -308,6 +339,7 @@ public class WebAppActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     Toast.makeText(WebAppActivity.this, "Saved to Downloads: " + savedName, Toast.LENGTH_LONG).show();
+                    showDownloadNotification(savedName);
                 }
             });
         } finally {
@@ -332,10 +364,11 @@ public class WebAppActivity extends Activity {
             "var node=event.target;var a=node&&node.closest?node.closest('a'):null;if(!a)return;" +
             "var href=a.href||a.getAttribute('href')||'';if(!/^(blob:|data:)/i.test(href))return;" +
             "event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();" +
-            "var name=a.getAttribute('download')||'download';" +
+            "function fileName(u,cd){var m=cd&&cd.match(/filename\\*=UTF-8''([^;]+)/i);if(m){try{return decodeURIComponent(m[1]);}catch(e){}}m=cd&&cd.match(/filename=[\\\"']?([^\\\"';]+)/i);if(m)return m[1];try{var p=new URL(u).pathname.split('/').pop();return p?decodeURIComponent(p.split('?')[0]):'download';}catch(e){return 'download';}}" +
+            "var name=a.getAttribute('download');if(!name){var image=node&&node.closest?node.closest('img'):null;name=image&&image.src?fileName(image.src,'') : fileName(href,'');}" +
             "if(/^data:/i.test(href)){window.KermyDownloads.saveDataUrl(href,name,'');return;}" +
-            "fetch(href).then(function(response){if(!response.ok)throw new Error('Fetch failed');return response.blob();})" +
-            ".then(function(blob){var reader=new FileReader();reader.onloadend=function(){window.KermyDownloads.saveDataUrl(reader.result,name,blob.type||'application/octet-stream');};reader.readAsDataURL(blob);})" +
+            "fetch(href).then(function(response){if(!response.ok)throw new Error('Fetch failed');var cd=response.headers.get('Content-Disposition')||'';return response.blob().then(function(blob){return {blob:blob,name:fileName(href,cd)};});})" +
+            ".then(function(result){var reader=new FileReader();reader.onloadend=function(){window.KermyDownloads.saveDataUrl(reader.result,result.name||name,result.blob.type||'application/octet-stream');};reader.readAsDataURL(result.blob);})" +
             ".catch(function(){window.KermyDownloads.failed('Could not prepare this download');});" +
             "},true);})();";
         if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
@@ -389,7 +422,7 @@ public class WebAppActivity extends Activity {
             }
             if (type == null || type.isEmpty()) type = "application/octet-stream";
             byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
-            String cleanName = filename.replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+            String cleanName = filename.replaceAll("[/\\\\\\\\\\\\:*?\"<>|]", "_").trim();
             if (cleanName.isEmpty()) cleanName = "download";
             if (!cleanName.contains(".") && type.startsWith("image/")) {
                 String extension = type.substring(6).replace("jpeg", "jpg");
@@ -421,6 +454,7 @@ public class WebAppActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     Toast.makeText(WebAppActivity.this, "Saved to Downloads: " + savedName, Toast.LENGTH_LONG).show();
+                    showDownloadNotification(savedName);
                 }
             });
         } catch (Exception e) {
@@ -480,6 +514,7 @@ public class WebAppActivity extends Activity {
             DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
             if (manager == null) throw new Exception("Download service unavailable");
             String filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            if (filename == null || filename.trim().isEmpty()) filename = "download";
             DownloadManager.Request request = new DownloadManager.Request(uri);
             request.setTitle(filename);
             request.setDescription("Downloading with Kermy");
@@ -496,6 +531,46 @@ public class WebAppActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, "Couldn't start download: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_FILE_CHOOSER) return;
+        if (pendingFileChooser == null) return;
+        Uri[] results = null;
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                android.content.ClipData clip = data.getClipData();
+                results = new Uri[clip.getItemCount()];
+                for (int i = 0; i < clip.getItemCount(); i++) results[i] = clip.getItemAt(i).getUri();
+            } else if (data.getData() != null) results = new Uri[] { data.getData() };
+        }
+        pendingFileChooser.onReceiveValue(results);
+        pendingFileChooser = null;
+    }
+
+    private void showDownloadNotification(String filename) {
+        try {
+            NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            String channelId = "kermy_downloads";
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel channel = new NotificationChannel(channelId, "Downloads", NotificationManager.IMPORTANCE_DEFAULT);
+                channel.setDescription("Completed downloads from Kermy");
+                manager.createNotificationChannel(channel);
+            }
+            Intent open = new Intent(Intent.ACTION_VIEW);
+            open.setDataAndType(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"), "resource/folder");
+            PendingIntent pending = PendingIntent.getActivity(this, filename.hashCode(), open,
+                (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0) | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, channelId) : new Notification.Builder(this);
+            builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Download complete")
+                .setContentText(filename)
+                .setAutoCancel(true);
+            manager.notify((int)(System.currentTimeMillis() & 0x7fffffff), builder.build());
+        } catch (Exception ignored) {}
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
@@ -768,6 +843,7 @@ public class WebAppActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (pendingFileChooser != null) { pendingFileChooser.onReceiveValue(null); pendingFileChooser = null; }
         if (drawer != null) drawer.dismiss();
         if (web != null) { web.stopLoading(); web.destroy(); web = null; }
         super.onDestroy();
