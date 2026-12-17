@@ -661,6 +661,7 @@ public class MainActivity extends Activity {
             JSONArray incoming = new JSONArray(new String(bytes.toByteArray(), "UTF-8"));
             JSONArray current = apps();
             int added = 0, updated = 0;
+            ArrayList<String> iconUrls = new ArrayList<String>();
             for (int i = 0; i < incoming.length(); i++) {
                 JSONObject raw = incoming.optJSONObject(i);
                 if (raw == null) continue;
@@ -673,10 +674,92 @@ public class MainActivity extends Activity {
                 }
                 if (match == null) { match = new JSONObject(); match.put("name", name); match.put("url", url); current.put(match); added++; }
                 else { match.put("name", name); updated++; }
+                if (match.optString("customIcon", "").isEmpty() && match.optString("websiteIcon", "").isEmpty()) {
+                    iconUrls.add(url);
+                }
             }
             saveApps(current); renderApps();
-            Toast.makeText(this, "Imported " + added + " new, updated " + updated, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Imported " + added + " new, updated " + updated +
+                (iconUrls.size() > 0 ? " — fetching icons…" : ""), Toast.LENGTH_LONG).show();
+            if (!iconUrls.isEmpty()) fetchImportedIcons(iconUrls);
         } catch (Exception e) { Toast.makeText(this, "Import failed: invalid WebApps JSON", Toast.LENGTH_LONG).show(); }
+    }
+
+    private void fetchImportedIcons(final ArrayList<String> urls) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                int saved = 0;
+                for (int i = 0; i < urls.size(); i++) {
+                    String address = urls.get(i);
+                    Bitmap bitmap = null;
+                    HttpURLConnection connection = null;
+                    try {
+                        URL page = new URL(address);
+                        URL iconUrl = new URL(page.getProtocol(), page.getHost(), page.getPort(), "/favicon.ico");
+                        connection = (HttpURLConnection) iconUrl.openConnection();
+                        connection.setConnectTimeout(6000);
+                        connection.setReadTimeout(6000);
+                        connection.setInstanceFollowRedirects(true);
+                        connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+                        InputStream stream = connection.getInputStream();
+                        bitmap = BitmapFactory.decodeStream(stream);
+                        stream.close();
+                    } catch (Exception ignored) {
+                    } finally {
+                        if (connection != null) connection.disconnect();
+                    }
+                    if (bitmap == null) {
+                        try {
+                            String host = new URL(address).getHost();
+                            URL fallback = new URL("https://www.google.com/s2/favicons?domain=" +
+                                java.net.URLEncoder.encode(host, "UTF-8") + "&sz=128");
+                            HttpURLConnection fallbackConnection = (HttpURLConnection) fallback.openConnection();
+                            fallbackConnection.setConnectTimeout(6000);
+                            fallbackConnection.setReadTimeout(6000);
+                            fallbackConnection.setInstanceFollowRedirects(true);
+                            InputStream stream = fallbackConnection.getInputStream();
+                            bitmap = BitmapFactory.decodeStream(stream);
+                            stream.close();
+                            fallbackConnection.disconnect();
+                        } catch (Exception ignored) {}
+                    }
+                    if (bitmap == null) continue;
+                    try {
+                        File dir = new File(getFilesDir(), "icons");
+                        dir.mkdirs();
+                        String filename = "import_" + UUID.randomUUID().toString() + ".png";
+                        FileOutputStream out = new FileOutputStream(new File(dir, filename));
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+                        out.flush();
+                        out.close();
+                        final String path = "icons/" + filename;
+                        final String targetUrl = address;
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                JSONArray latest = apps();
+                                for (int j = 0; j < latest.length(); j++) {
+                                    JSONObject entry = latest.optJSONObject(j);
+                                    if (entry != null && entry.optString("url", "").equalsIgnoreCase(targetUrl) &&
+                                        entry.optString("customIcon", "").isEmpty()) {
+                                        try { entry.put("websiteIcon", path); } catch (Exception ignored) {}
+                                        saveApps(latest);
+                                        renderApps();
+                                        break;
+                                    }
+                                }
+                            }
+                        });
+                        saved++;
+                    } catch (Exception ignored) {}
+                }
+                final int count = saved;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        Toast.makeText(MainActivity.this, "Fetched " + count + " website icons", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "Kermy-Import-Icons").start();
     }
 
     private void openApp(String name, String url) {
