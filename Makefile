@@ -11,12 +11,15 @@ SRC := $(shell find app/src/main/java -name '*.java')
 RES := $(shell find app/src/main/res -type f)
 WEBKIT_VERSION := 1.9.0
 ANNOTATION_VERSION := 1.7.0
+CORE_VERSION := 1.1.0
 DEPS := $(OUT)/deps
 WEBKIT_AAR := $(DEPS)/webkit-$(WEBKIT_VERSION).aar
 ANNOTATION_AAR := $(DEPS)/annotation-$(ANNOTATION_VERSION).aar
 WEBKIT_JAR := $(DEPS)/webkit.jar
 ANNOTATION_JAR := $(DEPS)/annotation.jar
-JAVA_CP := $(WEBKIT_JAR):$(ANNOTATION_JAR)
+CORE_AAR := $(DEPS)/core-$(CORE_VERSION).aar
+CORE_JAR := $(DEPS)/core.jar
+JAVA_CP := $(WEBKIT_JAR):$(ANNOTATION_JAR):$(CORE_JAR)
 
 .PHONY: all clean install
 .ONESHELL:
@@ -28,9 +31,10 @@ all:
 	mkdir -p $(DEPS)
 	if [ ! -f "$(WEBKIT_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/$(WEBKIT_VERSION)/webkit-$(WEBKIT_VERSION).aar" -o "$(WEBKIT_AAR)"; unzip -p "$(WEBKIT_AAR)" classes.jar > "$(WEBKIT_JAR)"; fi
 	if [ ! -f "$(ANNOTATION_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).aar" -o "$(ANNOTATION_AAR)"; unzip -p "$(ANNOTATION_AAR)" classes.jar > "$(ANNOTATION_JAR)"; fi
+	if [ ! -f "$(CORE_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/core/core/$(CORE_VERSION)/core-$(CORE_VERSION).aar" -o "$(CORE_AAR)"; unzip -p "$(CORE_AAR)" classes.jar > "$(CORE_JAR)"; fi
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -classpath "$(JAVA_CP)" -d $(OUT)/classes $(SRC)
 	jar cf $(OUT)/classes.jar -C $(OUT)/classes .
-	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --classpath "$(JAVA_CP)" --output $(OUT) $(OUT)/classes.jar $(WEBKIT_JAR) $(ANNOTATION_JAR)
+	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --classpath "$(JAVA_CP)" --output $(OUT) $(OUT)/classes.jar $(WEBKIT_JAR) $(ANNOTATION_JAR) $(CORE_JAR)
 	mkdir -p $(HOME)/.android
 	if [ ! -f "$(DEBUG_KEYSTORE)" ]; then
 		keytool -genkeypair -v -keystore "$(DEBUG_KEYSTORE)" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
