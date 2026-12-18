@@ -16,9 +16,8 @@ PROXY ?=
 CURL_PROXY = $(if $(strip $(PROXY)),--proxy "$(PROXY)",)
 DEPS := $(OUT)/deps
 WEBKIT_AAR := $(DEPS)/webkit-$(WEBKIT_VERSION).aar
-ANNOTATION_AAR := $(DEPS)/annotation-$(ANNOTATION_VERSION).aar
-WEBKIT_JAR := $(DEPS)/webkit.jar
 ANNOTATION_JAR := $(DEPS)/annotation.jar
+WEBKIT_JAR := $(DEPS)/webkit.jar
 CORE_AAR := $(DEPS)/core-$(CORE_VERSION).aar
 CORE_JAR := $(DEPS)/core.jar
 JAVA_CP := $(WEBKIT_JAR):$(ANNOTATION_JAR):$(CORE_JAR)
@@ -32,17 +31,32 @@ all:
 	mkdir -p $(OUT)/classes
 	mkdir -p $(DEPS)
 	if [ ! -f "$(WEBKIT_JAR)" ]; then
-		echo "Downloading AndroidX WebKit $(WEBKIT_VERSION)..."
-		curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/$(WEBKIT_VERSION)/webkit-$(WEBKIT_VERSION).aar" -o "$(WEBKIT_AAR)"
+		echo
+		echo "=== AndroidX WebKit $(WEBKIT_VERSION) ==="
+		echo "Download URL: https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/$(WEBKIT_VERSION)/webkit-$(WEBKIT_VERSION).aar"
+		echo "Save AAR as:  $(WEBKIT_AAR)"
+		echo "The build extracts classes.jar from that AAR to: $(WEBKIT_JAR)"
+		if [ ! -f "$(WEBKIT_AAR)" ]; then
+			curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/$(WEBKIT_VERSION)/webkit-$(WEBKIT_VERSION).aar" -o "$(WEBKIT_AAR)" || { echo "Download failed. Place the AAR at $(WEBKIT_AAR) and run make again."; exit 1; }
+		fi
 		unzip -p "$(WEBKIT_AAR)" classes.jar > "$(WEBKIT_JAR)"
 	fi
 	if [ ! -f "$(ANNOTATION_JAR)" ]; then
-		echo "Downloading AndroidX Annotation $(ANNOTATION_VERSION)..."
-		curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).jar" -o "$(ANNOTATION_JAR)"
+		echo
+		echo "=== AndroidX Annotation $(ANNOTATION_VERSION) ==="
+		echo "Download URL: https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).jar"
+		echo "Save JAR as:  $(ANNOTATION_JAR)"
+		curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).jar" -o "$(ANNOTATION_JAR)" || { echo "Download failed. Place the JAR at $(ANNOTATION_JAR) and run make again."; exit 1; }
 	fi
 	if [ ! -f "$(CORE_JAR)" ]; then
-		echo "Downloading AndroidX Core $(CORE_VERSION)..."
-		curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/core/core/$(CORE_VERSION)/core-$(CORE_VERSION).aar" -o "$(CORE_AAR)"
+		echo
+		echo "=== AndroidX Core $(CORE_VERSION) ==="
+		echo "Download URL: https://dl.google.com/dl/android/maven2/androidx/core/core/$(CORE_VERSION)/core-$(CORE_VERSION).aar"
+		echo "Save AAR as:  $(CORE_AAR)"
+		echo "The build extracts classes.jar from that AAR to: $(CORE_JAR)"
+		if [ ! -f "$(CORE_AAR)" ]; then
+			curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/core/core/$(CORE_VERSION)/core-$(CORE_VERSION).aar" -o "$(CORE_AAR)" || { echo "Download failed. Place the AAR at $(CORE_AAR) and run make again."; exit 1; }
+		fi
 		unzip -p "$(CORE_AAR)" classes.jar > "$(CORE_JAR)"
 	fi
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -classpath "$(JAVA_CP)" -d $(OUT)/classes $(SRC)
