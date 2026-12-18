@@ -67,6 +67,10 @@ import org.json.JSONObject;
 
 public class WebAppActivity extends Activity {
     private WebView web;
+    private FrameLayout webContainer;
+    private final java.util.ArrayList<WebView> tabs = new java.util.ArrayList<WebView>();
+    private int activeTab = -1;
+    private TextView tabsButton;
     private ProgressBar progress;
     private EditText addressBar;
     private LinearLayout toolbar;
@@ -214,7 +218,16 @@ public class WebAppActivity extends Activity {
         addressBar.setPadding(dp(8), dp(7), dp(4), dp(7));
         toolbar.addView(addressBar, new LinearLayout.LayoutParams(0, -2, 1));
 
-        if (!webAppMode) {
+        tabsButton = new TextView(this);
+        tabsButton.setText("▢ 1");
+        tabsButton.setTextSize(15);
+        tabsButton.setTextColor(darkMode ? Color.WHITE : Color.rgb(55,55,55));
+        tabsButton.setGravity(Gravity.CENTER);
+        tabsButton.setPadding(dp(9),0,dp(9),0);
+        toolbar.addView(tabsButton,new LinearLayout.LayoutParams(-2,dp(42)));
+        tabsButton.setOnClickListener(v -> showTabs());
+
+        {
             TextView menu = new TextView(this);
             menu.setText("⋮");
             menu.setTextSize(27);
@@ -259,173 +272,16 @@ public class WebAppActivity extends Activity {
             }
         };
 
-        web = new WebView(this);
-        if (sandboxed) {
-            try {
-                WebViewCompat.setProfile(web, sandboxProfile);
-                activeCookieManager = WebViewCompat.getProfile(web).getCookieManager();
-            } catch (Exception e) {
-                Toast.makeText(this, "Could not create isolated WebApp storage: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                finish(); return;
-            }
-        } else activeCookieManager = CookieManager.getInstance();
-        web.setBackgroundColor(Color.WHITE);
-        web.getSettings().setJavaScriptEnabled(true);
-        if (!sandboxed || sandboxDownloads) web.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
-        activeCookieManager.setAcceptCookie(true);
-        activeCookieManager.setAcceptThirdPartyCookies(web, true);
-        if (sandboxed) {
-            web.getSettings().setAllowFileAccess(false);
-            web.getSettings().setAllowContentAccess(sandboxFileUpload);
-            web.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        }
-        web.getSettings().setDomStorageEnabled(true);
-        web.getSettings().setDatabaseEnabled(true);
-        web.getSettings().setLoadsImagesAutomatically(true);
-        web.getSettings().setMediaPlaybackRequiresUserGesture(true);
-        web.setOnTouchListener(new View.OnTouchListener() {
-            @Override public boolean onTouch(View view, android.view.MotionEvent event) {
-                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN)
-                    lastWebTouchTime = SystemClock.elapsedRealtime();
-                else if (event.getAction() == android.view.MotionEvent.ACTION_UP && barExpanded)
-                    scheduleAddressBarHide();
-                return false;
-            }
-        });
-        web.setDownloadListener(new DownloadListener() {
-            @Override public void onDownloadStart(String url, String userAgent, String contentDisposition,
-                                                   String mimeType, long contentLength) {
-                enqueueDownload(url, userAgent, contentDisposition, mimeType);
-            }
-        });
-        web.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View view) {
-                WebView.HitTestResult hit = web.getHitTestResult();
-                if (hit == null) return false;
-                int type = hit.getType();
-                if (type != WebView.HitTestResult.IMAGE_TYPE &&
-                    type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false;
-                final String imageUrl = hit.getExtra();
-                if (imageUrl == null || imageUrl.trim().isEmpty()) return false;
-                new AlertDialog.Builder(WebAppActivity.this)
-                    .setItems(new String[] { "Save image" }, new android.content.DialogInterface.OnClickListener() {
-                        @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                            enqueueDownload(imageUrl, web.getSettings().getUserAgentString(), null, null);
-                        }
-                    }).show();
-                return true;
-            }
-        });
-        web.setWebViewClient(new WebViewClient() {
-            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("adblock_enabled", false) &&
-                    Blocker.isBlocked(WebAppActivity.this, request.getUrl().getHost())) {
-                    return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
-                }
-                return super.shouldInterceptRequest(view, request);
-            }
-            @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                super.onPageStarted(view, url, favicon);
-                if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
-                currentIconBase64 = "";
-            }
-            @Override public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
-                applyDarkReader();
-                installDownloadHooks();
-                scheduleAddressBarHide();
-            }
-        });
-
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
-                    FileChooserParams params) {
-                if (sandboxed && !sandboxFileUpload) {
-                    callback.onReceiveValue(null);
-                    Toast.makeText(WebAppActivity.this, "File uploads are disabled for this WebApp", Toast.LENGTH_SHORT).show();
-                    return true;
-                }
-                if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
-                pendingFileChooser = callback;
-                try {
-                    Intent content = new Intent(Intent.ACTION_GET_CONTENT);
-                    content.addCategory(Intent.CATEGORY_OPENABLE);
-                    content.setType("*/*");
-                    String[] accept = params == null ? null : params.getAcceptTypes();
-                    if (accept != null && accept.length == 1 && accept[0] != null &&
-                        !accept[0].trim().isEmpty() && !accept[0].equals("*/*")) content.setType(accept[0]);
-                    content.putExtra(Intent.EXTRA_MIME_TYPES, accept);
-                    content.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
-                        params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
-                    Intent chooser = Intent.createChooser(content, "Choose file");
-                    startActivityForResult(chooser, REQUEST_FILE_CHOOSER);
-                    return true;
-                } catch (Exception e) {
-                    pendingFileChooser = null;
-                    callback.onReceiveValue(null);
-                    Toast.makeText(WebAppActivity.this, "No file picker available", Toast.LENGTH_LONG).show();
-                    return false;
-                }
-            }
-            @Override public void onPermissionRequest(PermissionRequest request) {
-                if (!sandboxed) return;
-                java.util.ArrayList<String> resources = new java.util.ArrayList<String>();
-                java.util.ArrayList<String> androidPermissions = new java.util.ArrayList<String>();
-                for (String resource : request.getResources()) {
-                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource) && sandboxCamera) {
-                        resources.add(resource);
-                        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) androidPermissions.add(Manifest.permission.CAMERA);
-                    } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource) && sandboxMicrophone) {
-                        resources.add(resource);
-                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) androidPermissions.add(Manifest.permission.RECORD_AUDIO);
-                    }
-                }
-                if (resources.isEmpty()) { request.deny(); return; }
-                if (androidPermissions.isEmpty()) request.grant(resources.toArray(new String[resources.size()]));
-                else if (pendingWebPermissionRequest == null) {
-                    pendingWebPermissionRequest = request;
-                    pendingWebPermissionNames = resources.toArray(new String[resources.size()]);
-                    requestPermissions(androidPermissions.toArray(new String[androidPermissions.size()]), REQUEST_SANDBOX_MEDIA);
-                } else request.deny();
-            }
-            @Override public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
-                if (!sandboxed || !sandboxLocation) { callback.invoke(origin, false, false); return; }
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) callback.invoke(origin, true, false);
-                else if (pendingGeoCallback == null) {
-                    pendingGeoCallback = callback; pendingGeoOrigin = origin;
-                    requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, REQUEST_SANDBOX_LOCATION);
-                } else callback.invoke(origin, false, false);
-            }
-            @Override public void onProgressChanged(WebView view, int value) {
-                progress.setProgress(value);
-                progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
-            }
-            @Override public void onReceivedTitle(WebView view, String title) {
-                if (title != null && !title.isEmpty()) setTitle(title);
-            }
-            @Override public void onReceivedIcon(WebView view, Bitmap icon) {
-                if (icon == null) return;
-                String url = view.getUrl();
-                if (url == null) return;
-                try {
-                    Bitmap scaled = Bitmap.createScaledBitmap(icon, 96, 96, true);
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    scaled.compress(Bitmap.CompressFormat.PNG, 100, out);
-                    String encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
-                    currentIconBase64 = encoded;
-                    getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putString("favicon_" + url.hashCode(), encoded).apply();
-                    saveFaviconToAppFile(url, encoded);
-                } catch (Exception ignored) {}
-            }
-        });
-
+        webContainer = new FrameLayout(this);
         LinearLayout.LayoutParams webLp = new LinearLayout.LayoutParams(-1, 0, 1);
         webLp.topMargin = dp(5);
         webLp.bottomMargin = dp(5);
-        root.addView(web, webLp);
+        root.addView(webContainer, webLp);
         setContentView(root);
         root.requestApplyInsets();
+
+        addTab(null);
+        // WebView container and first tab are created above.
 
         if (addressBar != null) addressBar.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override public boolean onEditorAction(TextView view, int actionId, KeyEvent event) {
@@ -450,6 +306,238 @@ public class WebAppActivity extends Activity {
         }
     }
 
+
+    private FrameLayout webContainer;
+    private final java.util.ArrayList<WebView> tabs = new java.util.ArrayList<WebView>();
+    private int activeTab = -1;
+    private TextView tabsButton;
+
+    private WebView createTabView() {
+            final WebView target = new WebView(this);
+            if (sandboxed) {
+                try {
+                    WebViewCompat.setProfile(web, sandboxProfile);
+                    activeCookieManager = WebViewCompat.getProfile(web).getCookieManager();
+                } catch (Exception e) {
+                    Toast.makeText(this, "Could not create isolated WebApp storage: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    finish(); return;
+                }
+            } else activeCookieManager = CookieManager.getInstance();
+            target.setBackgroundColor(Color.WHITE);
+            target.getSettings().setSupportMultipleWindows(true);
+            target.getSettings().setJavaScriptEnabled(true);
+            if (!sandboxed || sandboxDownloads) target.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
+            activeCookieManager.setAcceptCookie(true);
+            activeCookieManager.setAcceptThirdPartyCookies(web, true);
+            if (sandboxed) {
+                target.getSettings().setAllowFileAccess(false);
+                target.getSettings().setAllowContentAccess(sandboxFileUpload);
+                target.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            }
+            target.getSettings().setDomStorageEnabled(true);
+            target.getSettings().setDatabaseEnabled(true);
+            target.getSettings().setLoadsImagesAutomatically(true);
+            target.getSettings().setMediaPlaybackRequiresUserGesture(true);
+            target.setOnTouchListener(new View.OnTouchListener() {
+                @Override public boolean onTouch(View view, android.view.MotionEvent event) {
+                    if (event.getAction() == android.view.MotionEvent.ACTION_DOWN)
+                        lastWebTouchTime = SystemClock.elapsedRealtime();
+                    else if (event.getAction() == android.view.MotionEvent.ACTION_UP && barExpanded)
+                        scheduleAddressBarHide();
+                    return false;
+                }
+            });
+            target.setDownloadListener(new DownloadListener() {
+                @Override public void onDownloadStart(String url, String userAgent, String contentDisposition,
+                                                       String mimeType, long contentLength) {
+                    enqueueDownload(url, userAgent, contentDisposition, mimeType);
+                }
+            });
+            target.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override public boolean onLongClick(View view) {
+                    WebView.HitTestResult hit = target.getHitTestResult();
+                    if (hit == null) return false;
+                    int type = hit.getType();
+                    if (type != WebView.HitTestResult.IMAGE_TYPE &&
+                        type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false;
+                    final String imageUrl = hit.getExtra();
+                    if (imageUrl == null || imageUrl.trim().isEmpty()) return false;
+                    new AlertDialog.Builder(WebAppActivity.this)
+                        .setItems(new String[] { "Save image" }, new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                                enqueueDownload(imageUrl, target.getSettings().getUserAgentString(), null, null);
+                            }
+                        }).show();
+                    return true;
+                }
+            });
+            target.setWebViewClient(new WebViewClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    if (getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("adblock_enabled", false) &&
+                        Blocker.isBlocked(WebAppActivity.this, request.getUrl().getHost())) {
+                        return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                    }
+                    return super.shouldInterceptRequest(view, request);
+                }
+                @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                    super.onPageStarted(view, url, favicon);
+                    if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
+                    currentIconBase64 = "";
+                }
+                @Override public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
+                    if (web == target) { applyDarkReader(); installDownloadHooks(); }
+                    if (web == target) scheduleAddressBarHide();
+                }
+            });
+    
+            target.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+                    if (!isUserGesture) return false;
+                    WebView child = createTabView();
+                    WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                    transport.setWebView(child);
+                    resultMsg.sendToTarget();
+                    return true;
+                }
+                @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                        FileChooserParams params) {
+                    if (sandboxed && !sandboxFileUpload) {
+                        callback.onReceiveValue(null);
+                        Toast.makeText(WebAppActivity.this, "File uploads are disabled for this WebApp", Toast.LENGTH_SHORT).show();
+                        return true;
+                    }
+                    if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
+                    pendingFileChooser = callback;
+                    try {
+                        Intent content = new Intent(Intent.ACTION_GET_CONTENT);
+                        content.addCategory(Intent.CATEGORY_OPENABLE);
+                        content.setType("*/*");
+                        String[] accept = params == null ? null : params.getAcceptTypes();
+                        if (accept != null && accept.length == 1 && accept[0] != null &&
+                            !accept[0].trim().isEmpty() && !accept[0].equals("*/*")) content.setType(accept[0]);
+                        content.putExtra(Intent.EXTRA_MIME_TYPES, accept);
+                        content.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                            params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                        Intent chooser = Intent.createChooser(content, "Choose file");
+                        startActivityForResult(chooser, REQUEST_FILE_CHOOSER);
+                        return true;
+                    } catch (Exception e) {
+                        pendingFileChooser = null;
+                        callback.onReceiveValue(null);
+                        Toast.makeText(WebAppActivity.this, "No file picker available", Toast.LENGTH_LONG).show();
+                        return false;
+                    }
+                }
+                @Override public void onPermissionRequest(PermissionRequest request) {
+                    if (!sandboxed) return;
+                    java.util.ArrayList<String> resources = new java.util.ArrayList<String>();
+                    java.util.ArrayList<String> androidPermissions = new java.util.ArrayList<String>();
+                    for (String resource : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource) && sandboxCamera) {
+                            resources.add(resource);
+                            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) androidPermissions.add(Manifest.permission.CAMERA);
+                        } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource) && sandboxMicrophone) {
+                            resources.add(resource);
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) androidPermissions.add(Manifest.permission.RECORD_AUDIO);
+                        }
+                    }
+                    if (resources.isEmpty()) { request.deny(); return; }
+                    if (androidPermissions.isEmpty()) request.grant(resources.toArray(new String[resources.size()]));
+                    else if (pendingWebPermissionRequest == null) {
+                        pendingWebPermissionRequest = request;
+                        pendingWebPermissionNames = resources.toArray(new String[resources.size()]);
+                        requestPermissions(androidPermissions.toArray(new String[androidPermissions.size()]), REQUEST_SANDBOX_MEDIA);
+                    } else request.deny();
+                }
+                @Override public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                    if (!sandboxed || !sandboxLocation) { callback.invoke(origin, false, false); return; }
+                    if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) callback.invoke(origin, true, false);
+                    else if (pendingGeoCallback == null) {
+                        pendingGeoCallback = callback; pendingGeoOrigin = origin;
+                        requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, REQUEST_SANDBOX_LOCATION);
+                    } else callback.invoke(origin, false, false);
+                }
+                @Override public void onProgressChanged(WebView view, int value) {
+                    if (web == target) { progress.setProgress(value); progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE); }
+                }
+                @Override public void onReceivedTitle(WebView view, String title) {
+                    if (web == target && title != null && !title.isEmpty()) setTitle(title);
+                }
+                @Override public void onReceivedIcon(WebView view, Bitmap icon) {
+                    if (icon == null) return;
+                    String url = view.getUrl();
+                    if (url == null) return;
+                    try {
+                        Bitmap scaled = Bitmap.createScaledBitmap(icon, 96, 96, true);
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        scaled.compress(Bitmap.CompressFormat.PNG, 100, out);
+                        String encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                        if (web == target) currentIconBase64 = encoded;
+                        getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putString("favicon_" + url.hashCode(), encoded).apply();
+                        saveFaviconToAppFile(url, encoded);
+                    } catch (Exception ignored) {}
+                }
+            });
+    
+            return target;
+        }
+    
+    
+    private void addTab(String url) {
+        WebView view = createTabView();
+        tabs.add(view);
+        switchToTab(tabs.size()-1);
+        if (url != null && !url.isEmpty()) view.loadUrl(url);
+    }
+
+    private void switchToTab(int index) {
+        if (index < 0 || index >= tabs.size()) return;
+        activeTab = index;
+        web = tabs.get(index);
+        webContainer.removeAllViews();
+        webContainer.addView(web, new FrameLayout.LayoutParams(-1,-1));
+        if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(web.getUrl() == null ? "" : web.getUrl());
+        if (tabsButton != null) tabsButton.setText("▢ " + tabs.size());
+    }
+
+    private void closeTab(int index) {
+        if (index < 0 || index >= tabs.size()) return;
+        WebView removed = tabs.remove(index);
+        removed.stopLoading();
+        removed.destroy();
+        if (tabs.isEmpty()) {
+            addTab("about:blank");
+            return;
+        }
+        int next = index == activeTab ? Math.max(0,index-1) : (index < activeTab ? activeTab-1 : activeTab);
+        switchToTab(next);
+    }
+
+    private void showTabs() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12),dp(10),dp(12),dp(10));
+        TextView add = menuItem("＋  New tab");
+        add.setOnClickListener(v -> { addTab("about:blank"); });
+        panel.addView(add);
+        for (int i=0;i<tabs.size();i++) {
+            final int index=i;
+            String label=tabs.get(i).getTitle();
+            if(label==null || label.trim().isEmpty()) label=tabs.get(i).getUrl();
+            if(label==null || label.trim().isEmpty()) label="New tab";
+            TextView item=menuItem((i==activeTab ? "●  " : "   ")+label+"     ×");
+            item.setOnClickListener(v -> { switchToTab(index); });
+            item.setOnLongClickListener(v -> { closeTab(index); return true; });
+            panel.addView(item);
+        }
+        PopupWindow popup=new PopupWindow(panel,dp(300),-2,true);
+        popup.setBackgroundDrawable(rounded(Color.WHITE,12));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(14));
+        popup.showAtLocation(getWindow().getDecorView(),Gravity.TOP|Gravity.RIGHT,dp(8),dp(70));
+    }
 
     private String sanitizeFilename(String filename) {
         return filename.replace('/', '_').replace('\\', '_').replace(':', '_')
@@ -1042,13 +1130,15 @@ public class WebAppActivity extends Activity {
     @Override public void onBackPressed() {
         if (drawer != null && drawer.isShowing()) { drawer.dismiss(); return; }
         if (web != null && web.canGoBack()) web.goBack();
+        else if (tabs.size() > 1) closeTab(activeTab);
         else super.onBackPressed();
     }
 
     @Override protected void onDestroy() {
         if (pendingFileChooser != null) { pendingFileChooser.onReceiveValue(null); pendingFileChooser = null; }
         if (drawer != null) drawer.dismiss();
-        if (web != null) { web.stopLoading(); web.destroy(); web = null; }
+        for (WebView tab : tabs) { tab.stopLoading(); tab.destroy(); }
+        tabs.clear(); web = null;
         super.onDestroy();
     }
 }
