@@ -15,7 +15,7 @@ RES := $(shell find app/src/main/res -type f)
 .SHELLFLAGS := -eu -c
 
 all:
-	@trap 'status=$$?; if [ "$$status" -eq 0 ]; then printf "\\n\\033[32m[BUILD SUCCESS]\\033[0m APK: %s/%s\\n" "$(OUT)"; else printf "\\n\\033[31m[BUILD FAILED]\\033[0m Exit code: %s\\n" "$$status" >&2; fi' EXIT
+	@trap 'status=$$?; if [ "$$status" -eq 0 ]; then printf "\\n\\033[32m[BUILD SUCCESS]\\033[0m APK: %s/%s\\n" "$(OUT)" "$(APK_NAME)"; else printf "\\n\\033[31m[BUILD FAILED]\\033[0m Exit code: %s\\n" "$$status" >&2; fi' EXIT
 	mkdir -p $(OUT)/classes
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -d $(OUT)/classes $(SRC)
 	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --output $(OUT) $$(find $(OUT)/classes -name '*.class')
