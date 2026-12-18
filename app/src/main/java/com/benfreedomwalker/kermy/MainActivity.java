@@ -857,6 +857,7 @@ public class MainActivity extends Activity {
     private void addSecurityExtras(Intent intent, JSONObject item, String url) {
         boolean sandbox = item != null && item.optBoolean("sandboxed", false);
         intent.putExtra("sandboxed", sandbox);
+        if (item != null) intent.putExtra("sandbox_id", item.optString("sandboxId", ""));
         if (!sandbox) return;
         String profileId = item.optString("sandboxId", "");
         intent.putExtra("sandbox_profile", "kermy_" + (profileId.isEmpty() ? sandboxProfileName(url).substring(6) : profileId.replaceAll("[^A-Za-z0-9_]", "")));
