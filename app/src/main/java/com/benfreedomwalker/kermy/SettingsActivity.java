@@ -279,10 +279,11 @@ public class SettingsActivity extends Activity {
             option.setId(501+i);
             startFolders.addView(option);
         }
+        final JSONArray availableFolders = folderNames;
         String startingFolder = prefs().getString("start_folder", "All");
         int selectedFolderId = 500;
-        for (int i=0;i<folderNames.length();i++) {
-            if (startingFolder.equals(folderNames.optString(i))) selectedFolderId = 501+i;
+        for (int i=0;i<availableFolders.length();i++) {
+            if (startingFolder.equals(availableFolders.optString(i))) selectedFolderId = 501+i;
         }
         startFolders.check(selectedFolderId);
         startFolders.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
@@ -290,7 +291,7 @@ public class SettingsActivity extends Activity {
                 String value = "All";
                 if (checkedId >= 501) {
                     int index = checkedId - 501;
-                    value = folderNames.optString(index, "All");
+                    value = availableFolders.optString(index, "All");
                 }
                 prefs().edit().putString("start_folder", value).apply();
             }
