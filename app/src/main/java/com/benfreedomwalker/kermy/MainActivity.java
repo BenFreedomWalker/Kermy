@@ -333,7 +333,7 @@ public class MainActivity extends Activity {
             address.setSingleLine(true); address.setEllipsize(android.text.TextUtils.TruncateAt.END);
             labels.addView(address); box.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        box.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { openApp(name, url); } });
+        box.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { openApp(item); } });
         box.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View v) {
                 PopupMenu menu = new PopupMenu(MainActivity.this, v);
@@ -400,6 +400,8 @@ public class MainActivity extends Activity {
         }
     }
 
+    private CheckBox sandboxToggle, cameraToggle, microphoneToggle, locationToggle, fileUploadToggle;
+
     private void showAppDialog(JSONObject existing, int index) {
         editingIndex = index;
         pendingIconPath = existing == null ? null : existing.optString("customIcon", null);
@@ -442,6 +444,35 @@ public class MainActivity extends Activity {
             }
         });
         fields.addView(nameField); fields.addView(urlField); fields.addView(choose);
+        TextView securityHeading = text("SANDBOX & PERMISSIONS", 12, Color.GRAY);
+        securityHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        LinearLayout.LayoutParams securityLp = new LinearLayout.LayoutParams(-1, -2);
+        securityLp.topMargin = dp(18); securityLp.bottomMargin = dp(4);
+        fields.addView(securityHeading, securityLp);
+        sandboxToggle = new CheckBox(this);
+        sandboxToggle.setText("Enable isolated storage and sandbox");
+        sandboxToggle.setChecked(existing != null && existing.optBoolean("sandboxed", false));
+        fields.addView(sandboxToggle);
+        TextView sandboxInfo = text("Separate cookies and website data. Requires a recent Android System WebView.", 11, Color.GRAY);
+        fields.addView(sandboxInfo);
+        cameraToggle = new CheckBox(this); cameraToggle.setText("Allow camera");
+        microphoneToggle = new CheckBox(this); microphoneToggle.setText("Allow microphone");
+        locationToggle = new CheckBox(this); locationToggle.setText("Allow location");
+        fileUploadToggle = new CheckBox(this); fileUploadToggle.setText("Allow file uploads");
+        cameraToggle.setChecked(existing != null && existing.optBoolean("sandboxCamera", false));
+        microphoneToggle.setChecked(existing != null && existing.optBoolean("sandboxMicrophone", false));
+        locationToggle.setChecked(existing != null && existing.optBoolean("sandboxLocation", false));
+        fileUploadToggle.setChecked(existing != null && existing.optBoolean("sandboxFileUpload", false));
+        fields.addView(cameraToggle); fields.addView(microphoneToggle);
+        fields.addView(locationToggle); fields.addView(fileUploadToggle);
+        android.widget.CompoundButton.OnCheckedChangeListener sandboxOptions = new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
+                cameraToggle.setEnabled(checked); microphoneToggle.setEnabled(checked);
+                locationToggle.setEnabled(checked); fileUploadToggle.setEnabled(checked);
+            }
+        };
+        sandboxToggle.setOnCheckedChangeListener(sandboxOptions);
+        sandboxOptions.onCheckedChanged(sandboxToggle, sandboxToggle.isChecked());
         appDialog = new AlertDialog.Builder(this).setTitle(existing == null ? "Create WebApp" : "Edit WebApp")
             .setView(fields).setNegativeButton("Cancel", null)
             .setPositiveButton(existing == null ? "Create" : "Save", null).create();
@@ -513,6 +544,11 @@ public class MainActivity extends Activity {
         if (item == null) item = new JSONObject();
         try {
             item.put("name", label); item.put("url", address);
+            item.put("sandboxed", sandboxToggle.isChecked());
+            item.put("sandboxCamera", sandboxToggle.isChecked() && cameraToggle.isChecked());
+            item.put("sandboxMicrophone", sandboxToggle.isChecked() && microphoneToggle.isChecked());
+            item.put("sandboxLocation", sandboxToggle.isChecked() && locationToggle.isChecked());
+            item.put("sandboxFileUpload", sandboxToggle.isChecked() && fileUploadToggle.isChecked());
             if (pendingIconPath != null) {
                 item.put("customIcon", pendingIconPath);
                 item.remove("websiteIcon");
@@ -711,11 +747,21 @@ public class MainActivity extends Activity {
         }, "Kermy-Import-Icons").start();
     }
 
+    private String sandboxProfileName(String url) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(url.getBytes("UTF-8"));
+            StringBuilder result = new StringBuilder("kermy_");
+            for (int i = 0; i < 16; i++) result.append(String.format(java.util.Locale.US, "%02x", digest[i] & 255));
+            return result.toString();
+        } catch (Exception e) { return "kermy_" + Integer.toHexString(url.hashCode()); }
+    }
+
     private void addWebAppToHomeScreen(String name, String url) {
         Intent launch = new Intent(this, WebAppActivity.class);
         launch.setAction(Intent.ACTION_VIEW);
         launch.putExtra("name", name);
         launch.putExtra("url", url);
+        addSecurityExtras(launch, findApp(url), url);
         String shortcutId = "webapp_" + Integer.toHexString(url.hashCode());
         try {
             if (Build.VERSION.SDK_INT >= 26) {
@@ -792,8 +838,33 @@ public class MainActivity extends Activity {
         return bitmap;
     }
 
-    private void openApp(String name, String url) {
+    private JSONObject findApp(String url) {
+        JSONArray data = apps();
+        for (int i = 0; i < data.length(); i++) {
+            JSONObject item = data.optJSONObject(i);
+            if (item != null && item.optString("url", "").equalsIgnoreCase(url)) return item;
+        }
+        return null;
+    }
+
+    private void addSecurityExtras(Intent intent, JSONObject item, String url) {
+        boolean sandbox = item != null && item.optBoolean("sandboxed", false);
+        intent.putExtra("sandboxed", sandbox);
+        if (!sandbox) return;
+        intent.putExtra("sandbox_profile", sandboxProfileName(url));
+        intent.putExtra("sandbox_camera", item.optBoolean("sandboxCamera", false));
+        intent.putExtra("sandbox_microphone", item.optBoolean("sandboxMicrophone", false));
+        intent.putExtra("sandbox_location", item.optBoolean("sandboxLocation", false));
+        intent.putExtra("sandbox_file_upload", item.optBoolean("sandboxFileUpload", false));
+    }
+
+    private void openApp(JSONObject item) {
+        if (item == null) return;
+        String url = item.optString("url", "");
         Intent intent = new Intent(this, WebAppActivity.class);
-        intent.putExtra("name", name); intent.putExtra("url", url); startActivity(intent);
+        intent.putExtra("name", item.optString("name", "WebApp"));
+        intent.putExtra("url", url);
+        addSecurityExtras(intent, item, url);
+        startActivity(intent);
     }
 }
