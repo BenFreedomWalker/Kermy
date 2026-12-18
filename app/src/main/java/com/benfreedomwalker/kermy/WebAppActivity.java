@@ -91,7 +91,7 @@ public class WebAppActivity extends Activity {
     private static final int REQUEST_FILE_CHOOSER = 8202;
     private static final int REQUEST_SANDBOX_MEDIA = 8210;
     private static final int REQUEST_SANDBOX_LOCATION = 8211;
-    private boolean sandboxed, sandboxCamera, sandboxMicrophone, sandboxLocation, sandboxFileUpload;
+    private boolean sandboxed, sandboxCamera, sandboxMicrophone, sandboxLocation, sandboxFileUpload, sandboxDownloads;
     private String sandboxProfile;
     private CookieManager activeCookieManager;
     private PermissionRequest pendingWebPermissionRequest;
@@ -138,6 +138,7 @@ public class WebAppActivity extends Activity {
         sandboxMicrophone = getIntent().getBooleanExtra("sandbox_microphone", false);
         sandboxLocation = getIntent().getBooleanExtra("sandbox_location", false);
         sandboxFileUpload = getIntent().getBooleanExtra("sandbox_file_upload", false);
+        sandboxDownloads = getIntent().getBooleanExtra("sandbox_downloads", false);
         sandboxProfile = getIntent().getStringExtra("sandbox_profile");
         if (sandboxed && (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) || sandboxProfile == null || sandboxProfile.isEmpty())) {
             Toast.makeText(this, "Sandboxing needs a newer Android System WebView. Update WebView and try again.", Toast.LENGTH_LONG).show();
@@ -234,7 +235,7 @@ public class WebAppActivity extends Activity {
         } else activeCookieManager = CookieManager.getInstance();
         web.setBackgroundColor(Color.WHITE);
         web.getSettings().setJavaScriptEnabled(true);
-        if (!sandboxed) web.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
+        if (!sandboxed || sandboxDownloads) web.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
         activeCookieManager.setAcceptCookie(true);
         activeCookieManager.setAcceptThirdPartyCookies(web, true);
         if (sandboxed) {
@@ -579,6 +580,10 @@ public class WebAppActivity extends Activity {
     }
 
     private void enqueueDownload(String url, String userAgent, String contentDisposition, String mimeType) {
+        if (sandboxed && !sandboxDownloads) {
+            Toast.makeText(this, "Downloads are disabled for this WebApp", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (Build.VERSION.SDK_INT <= 28 &&
             checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             pendingDownloadUrl = url;
