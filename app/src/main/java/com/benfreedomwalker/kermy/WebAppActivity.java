@@ -225,7 +225,9 @@ public class WebAppActivity extends Activity {
         tabsButton.setGravity(Gravity.CENTER);
         tabsButton.setPadding(dp(9),0,dp(9),0);
         toolbar.addView(tabsButton,new LinearLayout.LayoutParams(-2,dp(42)));
-        tabsButton.setOnClickListener(v -> showTabs());
+        tabsButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showTabs(); }
+        });
 
         {
             TextView menu = new TextView(this);
@@ -532,7 +534,9 @@ public class WebAppActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12),dp(10),dp(12),dp(10));
         TextView add = menuItem("＋  New tab");
-        add.setOnClickListener(v -> { addTab("about:blank"); });
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { addTab("about:blank"); }
+        });
         panel.addView(add);
         for (int i=0;i<tabs.size();i++) {
             final int index=i;
@@ -544,10 +548,14 @@ public class WebAppActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             TextView item = menuItem((i==activeTab ? "●  " : "   ")+label);
             item.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-            item.setOnClickListener(v -> switchToTab(index));
+            item.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { switchToTab(index); }
+            });
             TextView close = menuItem("×");
             close.setGravity(Gravity.CENTER);
-            close.setOnClickListener(v -> closeTab(index));
+            close.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { closeTab(index); }
+            });
             row.addView(item);
             row.addView(close,new LinearLayout.LayoutParams(dp(42),-2));
             panel.addView(row);
