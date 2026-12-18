@@ -674,7 +674,7 @@ public class WebAppActivity extends Activity {
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
             if (mimeType != null && !mimeType.trim().isEmpty()) request.setMimeType(mimeType);
             if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
-            String cookie = CookieManager.getInstance().getCookie(url);
+            String cookie = activeCookieManager == null ? null : activeCookieManager.getCookie(url);
             if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
             request.setAllowedOverMetered(true);
             request.setAllowedOverRoaming(true);
