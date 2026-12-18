@@ -42,6 +42,8 @@ public class SettingsActivity extends Activity {
                     JSONObject entry = new JSONObject();
                     entry.put("name", app.optString("name", "WebApp"));
                     entry.put("url", app.optString("url", ""));
+                    String[] securityKeys = { "sandboxed", "sandboxCamera", "sandboxMicrophone", "sandboxLocation", "sandboxFileUpload", "sandboxDownloads" };
+                    for (String key : securityKeys) entry.put(key, app.optBoolean(key, false));
                     clean.put(entry);
                 }
                 OutputStream out = getContentResolver().openOutputStream(uri);
@@ -73,6 +75,12 @@ public class SettingsActivity extends Activity {
                         match = new JSONObject(); match.put("name", name); match.put("url", url);
                         stored.put(match); added++;
                     } else { match.put("name", name); updated++; }
+                    if (item.has("sandboxed")) {
+                        String[] securityKeys = { "sandboxed", "sandboxCamera", "sandboxMicrophone", "sandboxLocation", "sandboxFileUpload", "sandboxDownloads" };
+                        for (String key : securityKeys) match.put(key, item.optBoolean(key, false));
+                        if (match.optBoolean("sandboxed", false) && match.optString("sandboxId", "").isEmpty())
+                            match.put("sandboxId", UUID.randomUUID().toString());
+                    }
                 }
                 writeApps(stored);
                 Toast.makeText(this, "Imported " + added + " new, updated " + updated, Toast.LENGTH_LONG).show();
