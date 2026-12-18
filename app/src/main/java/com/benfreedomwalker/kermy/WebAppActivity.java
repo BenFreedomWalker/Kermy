@@ -307,20 +307,15 @@ public class WebAppActivity extends Activity {
     }
 
 
-    private FrameLayout webContainer;
-    private final java.util.ArrayList<WebView> tabs = new java.util.ArrayList<WebView>();
-    private int activeTab = -1;
-    private TextView tabsButton;
-
     private WebView createTabView() {
             final WebView target = new WebView(this);
             if (sandboxed) {
                 try {
-                    WebViewCompat.setProfile(web, sandboxProfile);
-                    activeCookieManager = WebViewCompat.getProfile(web).getCookieManager();
+                    WebViewCompat.setProfile(target, sandboxProfile);
+                    activeCookieManager = WebViewCompat.getProfile(target).getCookieManager();
                 } catch (Exception e) {
                     Toast.makeText(this, "Could not create isolated WebApp storage: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    finish(); return;
+                    finish(); return target;
                 }
             } else activeCookieManager = CookieManager.getInstance();
             target.setBackgroundColor(Color.WHITE);
@@ -328,7 +323,7 @@ public class WebAppActivity extends Activity {
             target.getSettings().setJavaScriptEnabled(true);
             if (!sandboxed || sandboxDownloads) target.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
             activeCookieManager.setAcceptCookie(true);
-            activeCookieManager.setAcceptThirdPartyCookies(web, true);
+            activeCookieManager.setAcceptThirdPartyCookies(target, true);
             if (sandboxed) {
                 target.getSettings().setAllowFileAccess(false);
                 target.getSettings().setAllowContentAccess(sandboxFileUpload);
@@ -358,9 +353,22 @@ public class WebAppActivity extends Activity {
                     WebView.HitTestResult hit = target.getHitTestResult();
                     if (hit == null) return false;
                     int type = hit.getType();
-                    if (type != WebView.HitTestResult.IMAGE_TYPE &&
-                        type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false;
-                    final String imageUrl = hit.getExtra();
+                    final String hitUrl = hit.getExtra();
+                    if (type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
+                        type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+                        if (hitUrl == null || hitUrl.trim().isEmpty()) return false;
+                        new AlertDialog.Builder(WebAppActivity.this)
+                            .setItems(new String[] { "Open link in new tab", "Open link here" },
+                                new android.content.DialogInterface.OnClickListener() {
+                                    @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                                        if (which == 0) addTab(hitUrl);
+                                        else target.loadUrl(hitUrl);
+                                    }
+                                }).show();
+                        return true;
+                    }
+                    if (type != WebView.HitTestResult.IMAGE_TYPE) return false;
+                    final String imageUrl = hitUrl;
                     if (imageUrl == null || imageUrl.trim().isEmpty()) return false;
                     new AlertDialog.Builder(WebAppActivity.this)
                         .setItems(new String[] { "Save image" }, new android.content.DialogInterface.OnClickListener() {
@@ -381,12 +389,12 @@ public class WebAppActivity extends Activity {
                 }
                 @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
                     super.onPageStarted(view, url, favicon);
-                    if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
-                    currentIconBase64 = "";
+                    if (web == target && addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
+                    if (web == target) currentIconBase64 = "";
                 }
                 @Override public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
-                    if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
+                    if (web == target && addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
                     if (web == target) { applyDarkReader(); installDownloadHooks(); }
                     if (web == target) scheduleAddressBarHide();
                 }
@@ -395,10 +403,14 @@ public class WebAppActivity extends Activity {
             target.setWebChromeClient(new WebChromeClient() {
                 @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
                     if (!isUserGesture) return false;
-                    WebView child = createTabView();
+                    final WebView child = createTabView();
+                    tabs.add(child);
                     WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
                     transport.setWebView(child);
                     resultMsg.sendToTarget();
+                    new Handler().post(new Runnable() {
+                        @Override public void run() { switchToTab(tabs.indexOf(child)); }
+                    });
                     return true;
                 }
                 @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
