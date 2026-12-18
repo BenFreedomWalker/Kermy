@@ -61,7 +61,7 @@ all:
 	fi
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -classpath "$(JAVA_CP)" -d $(OUT)/classes $(SRC)
 	jar cf $(OUT)/classes.jar -C $(OUT)/classes .
-	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --classpath "$(JAVA_CP)" --output $(OUT) $(OUT)/classes.jar $(WEBKIT_JAR) $(ANNOTATION_JAR) $(CORE_JAR)
+	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --classpath $(WEBKIT_JAR) --classpath $(ANNOTATION_JAR) --classpath $(CORE_JAR) --output $(OUT) $(OUT)/classes.jar $(WEBKIT_JAR) $(ANNOTATION_JAR) $(CORE_JAR)
 	mkdir -p $(HOME)/.android
 	if [ ! -f "$(DEBUG_KEYSTORE)" ]; then
 		keytool -genkeypair -v -keystore "$(DEBUG_KEYSTORE)" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
