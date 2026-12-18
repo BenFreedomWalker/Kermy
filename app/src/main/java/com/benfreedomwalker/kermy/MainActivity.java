@@ -68,6 +68,7 @@ public class MainActivity extends Activity {
     private Runnable iconFetchTask;
     private TextView iconStatus;
     private String pendingWebsiteIconPath;
+    private String currentFolder = "All";
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
     private GradientDrawable shape(int color, int radius) {
@@ -82,6 +83,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.WHITE);
         getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        currentFolder = prefs().getString("start_folder", "All");
         buildUi();
     }
 
@@ -191,6 +193,67 @@ public class MainActivity extends Activity {
 
     private android.content.SharedPreferences prefs() { return getSharedPreferences("kermy_apps", MODE_PRIVATE); }
 
+    private JSONArray folders() {
+        try { return new JSONArray(prefs().getString("folders", "[]")); }
+        catch (Exception e) { return new JSONArray(); }
+    }
+
+    private void saveFolders(JSONArray data) {
+        prefs().edit().putString("folders", data.toString()).apply();
+    }
+
+    private void createFolder() {
+        final EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setHint("Folder name");
+        new AlertDialog.Builder(this).setTitle("Create folder").setView(field)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create", new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                    String name = field.getText().toString().trim();
+                    if (name.isEmpty() || name.equalsIgnoreCase("All")) {
+                        Toast.makeText(MainActivity.this, "Choose another folder name", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    JSONArray list = folders();
+                    for (int i=0;i<list.length();i++) {
+                        if (name.equalsIgnoreCase(list.optString(i))) {
+                            Toast.makeText(MainActivity.this, "That folder already exists", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                    }
+                    list.put(name);
+                    saveFolders(list);
+                    currentFolder = name;
+                    renderApps();
+                    if (drawer != null && drawer.isShowing()) drawer.dismiss();
+                    Toast.makeText(MainActivity.this, "Folder created", Toast.LENGTH_SHORT).show();
+                }
+            }).show();
+    }
+
+    private void chooseAppFolder(final int appIndex) {
+        final JSONArray list = folders();
+        final String[] choices = new String[list.length()+1];
+        choices[0] = "All (remove from folders)";
+        for (int i=0;i<list.length();i++) choices[i+1] = list.optString(i);
+        new AlertDialog.Builder(this).setTitle("Add WebApp to folder")
+            .setItems(choices, new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                    JSONArray data = apps();
+                    JSONObject item = data.optJSONObject(appIndex);
+                    if (item == null) return;
+                    try {
+                        if (which == 0) item.remove("folder");
+                        else item.put("folder", choices[which]);
+                        saveApps(data);
+                        renderApps();
+                        Toast.makeText(MainActivity.this, which == 0 ? "WebApp removed from folders" : "Added to " + choices[which], Toast.LENGTH_SHORT).show();
+                    } catch (Exception ignored) {}
+                }
+            }).show();
+    }
+
     // The JSON file in app-private storage survives normal APK upgrades.
     private JSONArray apps() {
         File file = new File(getFilesDir(), "webapps.json");
@@ -237,13 +300,19 @@ public class MainActivity extends Activity {
         appList.removeAllViews();
         JSONArray all = apps();
         String filter = browserSearch == null ? "" : browserSearch.getText().toString().trim().toLowerCase(java.util.Locale.US);
+        boolean folderExists = currentFolder.equals("All");
+        JSONArray knownFolders = folders();
+        for (int f=0;f<knownFolders.length();f++) if (currentFolder.equals(knownFolders.optString(f))) folderExists = true;
+        if (!folderExists) currentFolder = "All";
         final ArrayList<Integer> visibleIndices = new ArrayList<Integer>();
         for (int i = 0; i < all.length(); i++) {
             JSONObject item = all.optJSONObject(i);
             if (item == null) continue;
             String name = item.optString("name", "WebApp").toLowerCase(java.util.Locale.US);
             String url = item.optString("url", "").toLowerCase(java.util.Locale.US);
-            if (filter.isEmpty() || name.contains(filter) || url.contains(filter)) visibleIndices.add(Integer.valueOf(i));
+            String assignedFolder = item.optString("folder", "");
+            boolean inCurrentFolder = currentFolder.equals("All") || currentFolder.equals(assignedFolder);
+            if (inCurrentFolder && (filter.isEmpty() || name.contains(filter) || url.contains(filter))) visibleIndices.add(Integer.valueOf(i));
         }
         final String sortOrder = prefs().getString("sort_order", "added");
         if (!sortOrder.equals("added")) {
@@ -340,6 +409,11 @@ public class MainActivity extends Activity {
                 menu.getMenu().add("Edit").setOnMenuItemClickListener(new android.view.MenuItem.OnMenuItemClickListener() {
                     @Override public boolean onMenuItemClick(android.view.MenuItem item) {
                         showAppDialog(apps().optJSONObject(index), index); return true;
+                    }
+                });
+                menu.getMenu().add("Add to folder").setOnMenuItemClickListener(new android.view.MenuItem.OnMenuItemClickListener() {
+                    @Override public boolean onMenuItemClick(android.view.MenuItem item) {
+                        chooseAppFolder(index); return true;
                     }
                 });
                 menu.getMenu().add("Add to Home screen").setOnMenuItemClickListener(new android.view.MenuItem.OnMenuItemClickListener() {
@@ -596,6 +670,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void addDrawerFolder(LinearLayout panel, final String folderName, boolean selected) {
+        TextView entry = text((selected ? "●  " : "   ") + folderName, 15,
+            prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
+        entry.setGravity(Gravity.CENTER_VERTICAL);
+        entry.setPadding(dp(22), dp(13), dp(18), dp(13));
+        entry.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                currentFolder = folderName;
+                drawer.dismiss();
+                renderApps();
+            }
+        });
+        panel.addView(entry);
+    }
+
     private void showDrawer() {
         if (drawer != null && drawer.isShowing()) { drawer.dismiss(); return; }
         LinearLayout panel = new LinearLayout(this);
@@ -635,6 +724,23 @@ public class MainActivity extends Activity {
             }
         });
         panel.addView(settings);
+        TextView foldersHeading = text("FOLDERS", 11, Color.GRAY);
+        foldersHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        foldersHeading.setPadding(dp(22), dp(18), dp(18), dp(6));
+        panel.addView(foldersHeading);
+        addDrawerFolder(panel, "All", currentFolder.equals("All"));
+        JSONArray folderList = folders();
+        for (int i=0;i<folderList.length();i++) {
+            String folderName = folderList.optString(i);
+            if (!folderName.trim().isEmpty()) addDrawerFolder(panel, folderName, currentFolder.equals(folderName));
+        }
+        TextView newFolder = text("＋    Create folder", 15, prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
+        newFolder.setGravity(Gravity.CENTER_VERTICAL);
+        newFolder.setPadding(dp(22), dp(13), dp(18), dp(13));
+        newFolder.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { drawer.dismiss(); createFolder(); }
+        });
+        panel.addView(newFolder);
         android.widget.ScrollView drawerScroll = new android.widget.ScrollView(this);
         drawerScroll.setFillViewport(true);
         drawerScroll.setVerticalScrollBarEnabled(false);
