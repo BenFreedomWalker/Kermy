@@ -400,7 +400,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private CheckBox sandboxToggle, cameraToggle, microphoneToggle, locationToggle, fileUploadToggle;
+    private CheckBox sandboxToggle, cameraToggle, microphoneToggle, locationToggle, fileUploadToggle, downloadsToggle;
 
     private void showAppDialog(JSONObject existing, int index) {
         editingIndex = index;
@@ -459,16 +459,18 @@ public class MainActivity extends Activity {
         microphoneToggle = new CheckBox(this); microphoneToggle.setText("Allow microphone");
         locationToggle = new CheckBox(this); locationToggle.setText("Allow location");
         fileUploadToggle = new CheckBox(this); fileUploadToggle.setText("Allow file uploads");
+        downloadsToggle = new CheckBox(this); downloadsToggle.setText("Allow downloads (including blob/data)");
         cameraToggle.setChecked(existing != null && existing.optBoolean("sandboxCamera", false));
         microphoneToggle.setChecked(existing != null && existing.optBoolean("sandboxMicrophone", false));
         locationToggle.setChecked(existing != null && existing.optBoolean("sandboxLocation", false));
         fileUploadToggle.setChecked(existing != null && existing.optBoolean("sandboxFileUpload", false));
+        downloadsToggle.setChecked(existing != null && existing.optBoolean("sandboxDownloads", false));
         fields.addView(cameraToggle); fields.addView(microphoneToggle);
-        fields.addView(locationToggle); fields.addView(fileUploadToggle);
+        fields.addView(locationToggle); fields.addView(fileUploadToggle); fields.addView(downloadsToggle);
         android.widget.CompoundButton.OnCheckedChangeListener sandboxOptions = new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
                 cameraToggle.setEnabled(checked); microphoneToggle.setEnabled(checked);
-                locationToggle.setEnabled(checked); fileUploadToggle.setEnabled(checked);
+                locationToggle.setEnabled(checked); fileUploadToggle.setEnabled(checked); downloadsToggle.setEnabled(checked);
             }
         };
         sandboxToggle.setOnCheckedChangeListener(sandboxOptions);
@@ -550,6 +552,7 @@ public class MainActivity extends Activity {
             item.put("sandboxMicrophone", sandboxToggle.isChecked() && microphoneToggle.isChecked());
             item.put("sandboxLocation", sandboxToggle.isChecked() && locationToggle.isChecked());
             item.put("sandboxFileUpload", sandboxToggle.isChecked() && fileUploadToggle.isChecked());
+            item.put("sandboxDownloads", sandboxToggle.isChecked() && downloadsToggle.isChecked());
             if (pendingIconPath != null) {
                 item.put("customIcon", pendingIconPath);
                 item.remove("websiteIcon");
@@ -858,6 +861,7 @@ public class MainActivity extends Activity {
         intent.putExtra("sandbox_microphone", item.optBoolean("sandboxMicrophone", false));
         intent.putExtra("sandbox_location", item.optBoolean("sandboxLocation", false));
         intent.putExtra("sandbox_file_upload", item.optBoolean("sandboxFileUpload", false));
+        intent.putExtra("sandbox_downloads", item.optBoolean("sandboxDownloads", false));
     }
 
     private void openApp(JSONObject item) {
