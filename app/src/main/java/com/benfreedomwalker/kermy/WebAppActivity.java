@@ -219,11 +219,11 @@ public class WebAppActivity extends Activity {
         toolbar.addView(addressBar, new LinearLayout.LayoutParams(0, -2, 1));
 
         tabsButton = new TextView(this);
-        tabsButton.setText("▢ 1");
+        tabsButton.setText("Tabs 1");
         tabsButton.setTextSize(15);
         tabsButton.setTextColor(darkMode ? Color.WHITE : Color.rgb(55,55,55));
         tabsButton.setGravity(Gravity.CENTER);
-        tabsButton.setPadding(dp(9),0,dp(9),0);
+        tabsButton.setPadding(dp(11),0,dp(11),0);
         toolbar.addView(tabsButton,new LinearLayout.LayoutParams(-2,dp(42)));
         tabsButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showTabs(); }
@@ -353,31 +353,37 @@ public class WebAppActivity extends Activity {
             target.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override public boolean onLongClick(View view) {
                     WebView.HitTestResult hit = target.getHitTestResult();
-                    if (hit == null) return false;
-                    int type = hit.getType();
-                    final String hitUrl = hit.getExtra();
-                    if (type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
-                        type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
-                        if (hitUrl == null || hitUrl.trim().isEmpty()) return false;
-                        new AlertDialog.Builder(WebAppActivity.this)
-                            .setItems(new String[] { "Open link in new tab", "Open link here" },
-                                new android.content.DialogInterface.OnClickListener() {
+                    if (hit != null) {
+                        int type = hit.getType();
+                        String extra = hit.getExtra();
+                        if ((type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
+                             type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                            extra != null && !extra.trim().isEmpty()) {
+                            showLinkOptions(target, extra);
+                            return true;
+                        }
+                        if (type == WebView.HitTestResult.IMAGE_TYPE &&
+                            extra != null && !extra.trim().isEmpty()) {
+                            final String imageUrl = extra;
+                            new AlertDialog.Builder(WebAppActivity.this)
+                                .setItems(new String[] { "Save image" }, new android.content.DialogInterface.OnClickListener() {
                                     @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                                        if (which == 0) addTab(hitUrl);
-                                        else target.loadUrl(hitUrl);
+                                        enqueueDownload(imageUrl, target.getSettings().getUserAgentString(), null, null);
                                     }
                                 }).show();
-                        return true;
+                            return true;
+                        }
                     }
-                    if (type != WebView.HitTestResult.IMAGE_TYPE) return false;
-                    final String imageUrl = hitUrl;
-                    if (imageUrl == null || imageUrl.trim().isEmpty()) return false;
-                    new AlertDialog.Builder(WebAppActivity.this)
-                        .setItems(new String[] { "Save image" }, new android.content.DialogInterface.OnClickListener() {
-                            @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                                enqueueDownload(imageUrl, target.getSettings().getUserAgentString(), null, null);
-                            }
-                        }).show();
+                    // HitTestResult is often UNKNOWN on newer WebView versions.
+                    // Ask WebView directly for the href under the long-press.
+                    final android.os.Handler hrefHandler = new android.os.Handler(getMainLooper()) {
+                        @Override public void handleMessage(android.os.Message message) {
+                            android.os.Bundle data = message.getData();
+                            String href = data == null ? null : data.getString("url");
+                            if (href != null && !href.trim().isEmpty()) showLinkOptions(target, href);
+                        }
+                    };
+                    target.requestFocusNodeHref(hrefHandler.obtainMessage());
                     return true;
                 }
             });
@@ -514,6 +520,17 @@ public class WebAppActivity extends Activity {
         webContainer.addView(web, new FrameLayout.LayoutParams(-1,-1));
         if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(web.getUrl() == null ? "" : web.getUrl());
         if (tabsButton != null) tabsButton.setText("▢ " + tabs.size());
+    }
+
+    private void showLinkOptions(final WebView target, final String linkUrl) {
+        new AlertDialog.Builder(WebAppActivity.this)
+            .setItems(new String[] { "Open link in new tab", "Open link here" },
+                new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                        if (which == 0) addTab(linkUrl);
+                        else target.loadUrl(linkUrl);
+                    }
+                }).show();
     }
 
     private void closeTab(int index) {
