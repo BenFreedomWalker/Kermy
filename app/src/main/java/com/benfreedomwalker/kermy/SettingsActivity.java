@@ -252,6 +252,54 @@ public class SettingsActivity extends Activity {
         });
         sortCard.addView(sorting);
         root.addView(sortCard);
+        LinearLayout startCard = new LinearLayout(this);
+        startCard.setOrientation(LinearLayout.VERTICAL);
+        startCard.setPadding(dp(16), dp(14), dp(16), dp(12));
+        startCard.setBackground(shape(card, 16));
+        TextView startTitle = text("Starting folder", 16, fg);
+        startCard.addView(startTitle);
+        TextView startInfo = text("Choose which collection Kermy opens when launched.", 12, Color.GRAY);
+        LinearLayout.LayoutParams startInfoLp = new LinearLayout.LayoutParams(-1, -2);
+        startInfoLp.topMargin = dp(4);
+        startCard.addView(startInfo, startInfoLp);
+        RadioGroup startFolders = new RadioGroup(this);
+        startFolders.setOrientation(RadioGroup.VERTICAL);
+        RadioButton startAll = new RadioButton(this);
+        startAll.setText("All");
+        startAll.setId(500);
+        startFolders.addView(startAll);
+        JSONArray folderNames;
+        try { folderNames = new JSONArray(prefs().getString("folders", "[]")); }
+        catch (Exception e) { folderNames = new JSONArray(); }
+        for (int i=0;i<folderNames.length();i++) {
+            String folderName = folderNames.optString(i);
+            if (folderName.trim().isEmpty()) continue;
+            RadioButton option = new RadioButton(this);
+            option.setText(folderName);
+            option.setId(501+i);
+            startFolders.addView(option);
+        }
+        String startingFolder = prefs().getString("start_folder", "All");
+        int selectedFolderId = 500;
+        for (int i=0;i<folderNames.length();i++) {
+            if (startingFolder.equals(folderNames.optString(i))) selectedFolderId = 501+i;
+        }
+        startFolders.check(selectedFolderId);
+        startFolders.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(RadioGroup group, int checkedId) {
+                String value = "All";
+                if (checkedId >= 501) {
+                    int index = checkedId - 501;
+                    value = folderNames.optString(index, "All");
+                }
+                prefs().edit().putString("start_folder", value).apply();
+            }
+        });
+        startCard.addView(startFolders);
+        LinearLayout.LayoutParams startCardLp = new LinearLayout.LayoutParams(-1, -2);
+        startCardLp.topMargin = dp(10);
+        root.addView(startCard, startCardLp);
+
 
         TextView privacy = text("PRIVACY", 12, Color.GRAY);
         privacy.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
