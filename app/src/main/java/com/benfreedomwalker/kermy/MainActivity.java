@@ -475,8 +475,11 @@ public class MainActivity extends Activity {
         };
         sandboxToggle.setOnCheckedChangeListener(sandboxOptions);
         sandboxOptions.onCheckedChanged(sandboxToggle, sandboxToggle.isChecked());
+        ScrollView formScroll = new ScrollView(this);
+        formScroll.setFillViewport(false);
+        formScroll.addView(fields);
         appDialog = new AlertDialog.Builder(this).setTitle(existing == null ? "Create WebApp" : "Edit WebApp")
-            .setView(fields).setNegativeButton("Cancel", null)
+            .setView(formScroll).setNegativeButton("Cancel", null)
             .setPositiveButton(existing == null ? "Create" : "Save", null).create();
         appDialog.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
             @Override public void onShow(android.content.DialogInterface dialog) {
