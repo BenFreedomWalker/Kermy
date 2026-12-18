@@ -179,7 +179,7 @@ public class WebAppActivity extends Activity {
         root.addView(progress, progressLp);
 
         barToggle = new TextView(this);
-        barToggle.setText("⌃");
+        barToggle.setText("˄");
         barToggle.setTextSize(23);
         barToggle.setTextColor(darkMode ? Color.LTGRAY : Color.rgb(30,30,30));
         barToggle.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -648,7 +648,7 @@ public class WebAppActivity extends Activity {
         barExpanded = true;
         toolbar.setVisibility(View.VISIBLE);
         progress.setVisibility(progress.getProgress() >= 100 ? View.GONE : View.VISIBLE);
-        barToggle.setText("⌃");
+        barToggle.setText("˄");
         toolbar.setTranslationY(-toolbar.getHeight());
         toolbar.setAlpha(0f);
         toolbar.animate().translationY(0).alpha(1f).setDuration(180).start();
@@ -669,7 +669,7 @@ public class WebAppActivity extends Activity {
                 }
             }).start();
         progress.setVisibility(View.GONE);
-        barToggle.setText("⌄");
+        barToggle.setText("˅");
     }
 
     private void navigateFromAddress(String input) {
