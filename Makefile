@@ -9,6 +9,14 @@ ANDROID_JAR := $(ANDROID_HOME)/platforms/$(PLATFORM)/android.jar
 DEBUG_KEYSTORE := $(HOME)/.android/debug.keystore
 SRC := $(shell find app/src/main/java -name '*.java')
 RES := $(shell find app/src/main/res -type f)
+WEBKIT_VERSION := 1.9.0
+ANNOTATION_VERSION := 1.7.0
+DEPS := $(OUT)/deps
+WEBKIT_AAR := $(DEPS)/webkit-$(WEBKIT_VERSION).aar
+ANNOTATION_AAR := $(DEPS)/annotation-$(ANNOTATION_VERSION).aar
+WEBKIT_JAR := $(DEPS)/webkit.jar
+ANNOTATION_JAR := $(DEPS)/annotation.jar
+JAVA_CP := $(WEBKIT_JAR):$(ANNOTATION_JAR)
 
 .PHONY: all clean install
 .ONESHELL:
@@ -17,8 +25,11 @@ RES := $(shell find app/src/main/res -type f)
 all:
 	@trap 'status=$$?; if [ "$$status" -eq 0 ]; then printf "\\n\\033[32m[BUILD SUCCESS]\\033[0m APK: %s/%s\\n" "$(OUT)" "$(APK_NAME)"; else printf "\\n\\033[31m[BUILD FAILED]\\033[0m Exit code: %s\\n" "$$status" >&2; fi' EXIT
 	mkdir -p $(OUT)/classes
-	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -d $(OUT)/classes $(SRC)
-	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --output $(OUT) $$(find $(OUT)/classes -name '*.class')
+	mkdir -p $(DEPS)
+	if [ ! -f "$(WEBKIT_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/$(WEBKIT_VERSION)/webkit-$(WEBKIT_VERSION).aar" -o "$(WEBKIT_AAR)"; unzip -p "$(WEBKIT_AAR)" classes.jar > "$(WEBKIT_JAR)"; fi
+	if [ ! -f "$(ANNOTATION_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).aar" -o "$(ANNOTATION_AAR)"; unzip -p "$(ANNOTATION_AAR)" classes.jar > "$(ANNOTATION_JAR)"; fi
+	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -classpath "$(JAVA_CP)" -d $(OUT)/classes $(SRC)
+	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --classpath "$(JAVA_CP)" --output $(OUT) $(find $(OUT)/classes -name '*.class') $(WEBKIT_JAR) $(ANNOTATION_JAR)
 	mkdir -p $(HOME)/.android
 	if [ ! -f "$(DEBUG_KEYSTORE)" ]; then
 		keytool -genkeypair -v -keystore "$(DEBUG_KEYSTORE)" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
