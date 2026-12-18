@@ -99,6 +99,37 @@ public class WebAppActivity extends Activity {
     private android.webkit.GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
 
+    private void loadSandboxSettingsFromAppList() {
+        String launchUrl = getIntent().getStringExtra("url");
+        if (launchUrl == null) return;
+        File file = new File(getFilesDir(), "webapps.json");
+        if (!file.exists()) return;
+        try {
+            BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+            StringBuilder raw = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) raw.append(line);
+            reader.close();
+            JSONArray saved = new JSONArray(raw.toString());
+            for (int i = 0; i < saved.length(); i++) {
+                JSONObject item = saved.optJSONObject(i);
+                if (item == null || !item.optString("url", "").equalsIgnoreCase(launchUrl)) continue;
+                sandboxed = item.optBoolean("sandboxed", false);
+                sandboxCamera = item.optBoolean("sandboxCamera", false);
+                sandboxMicrophone = item.optBoolean("sandboxMicrophone", false);
+                sandboxLocation = item.optBoolean("sandboxLocation", false);
+                sandboxFileUpload = item.optBoolean("sandboxFileUpload", false);
+                sandboxDownloads = item.optBoolean("sandboxDownloads", false);
+                if (sandboxed) {
+                    String id = item.optString("sandboxId", "");
+                    if (id.isEmpty()) id = Integer.toHexString(launchUrl.hashCode());
+                    sandboxProfile = "kermy_" + id.replaceAll("[^A-Za-z0-9_]", "");
+                }
+                return;
+            }
+        } catch (Exception ignored) {}
+    }
+
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
     private GradientDrawable rounded(int color, int radius) {
@@ -140,6 +171,7 @@ public class WebAppActivity extends Activity {
         sandboxFileUpload = getIntent().getBooleanExtra("sandbox_file_upload", false);
         sandboxDownloads = getIntent().getBooleanExtra("sandbox_downloads", false);
         sandboxProfile = getIntent().getStringExtra("sandbox_profile");
+        if (webAppMode) loadSandboxSettingsFromAppList();
         if (sandboxed && (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) || sandboxProfile == null || sandboxProfile.isEmpty())) {
             Toast.makeText(this, "Sandboxing needs a newer Android System WebView. Update WebView and try again.", Toast.LENGTH_LONG).show();
             finish(); return;
