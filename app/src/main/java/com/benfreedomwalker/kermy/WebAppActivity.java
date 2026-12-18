@@ -41,6 +41,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.URLUtil;
+import android.webkit.PermissionRequest;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -86,6 +89,15 @@ public class WebAppActivity extends Activity {
     private long lastWebTouchTime;
     private ValueCallback<Uri[]> pendingFileChooser;
     private static final int REQUEST_FILE_CHOOSER = 8202;
+    private static final int REQUEST_SANDBOX_MEDIA = 8210;
+    private static final int REQUEST_SANDBOX_LOCATION = 8211;
+    private boolean sandboxed, sandboxCamera, sandboxMicrophone, sandboxLocation, sandboxFileUpload;
+    private String sandboxProfile;
+    private CookieManager activeCookieManager;
+    private PermissionRequest pendingWebPermissionRequest;
+    private String[] pendingWebPermissionNames;
+    private android.webkit.GeolocationPermissions.Callback pendingGeoCallback;
+    private String pendingGeoOrigin;
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -121,6 +133,16 @@ public class WebAppActivity extends Activity {
 
         searchEngine = getSharedPreferences("kermy_apps", MODE_PRIVATE).getString("search_engine", "Google");
         webAppMode = getIntent().hasExtra("name") && getIntent().hasExtra("url");
+        sandboxed = webAppMode && getIntent().getBooleanExtra("sandboxed", false);
+        sandboxCamera = getIntent().getBooleanExtra("sandbox_camera", false);
+        sandboxMicrophone = getIntent().getBooleanExtra("sandbox_microphone", false);
+        sandboxLocation = getIntent().getBooleanExtra("sandbox_location", false);
+        sandboxFileUpload = getIntent().getBooleanExtra("sandbox_file_upload", false);
+        sandboxProfile = getIntent().getStringExtra("sandbox_profile");
+        if (sandboxed && (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) || sandboxProfile == null || sandboxProfile.isEmpty())) {
+            Toast.makeText(this, "Sandboxing needs a newer Android System WebView. Update WebView and try again.", Toast.LENGTH_LONG).show();
+            finish(); return;
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -201,11 +223,25 @@ public class WebAppActivity extends Activity {
         };
 
         web = new WebView(this);
+        if (sandboxed) {
+            try {
+                WebViewCompat.setProfile(web, sandboxProfile);
+                activeCookieManager = WebViewCompat.getProfile(web).getCookieManager();
+            } catch (Exception e) {
+                Toast.makeText(this, "Could not create isolated WebApp storage: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                finish(); return;
+            }
+        } else activeCookieManager = CookieManager.getInstance();
         web.setBackgroundColor(Color.WHITE);
         web.getSettings().setJavaScriptEnabled(true);
-        web.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        if (!sandboxed) web.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
+        activeCookieManager.setAcceptCookie(true);
+        activeCookieManager.setAcceptThirdPartyCookies(web, true);
+        if (sandboxed) {
+            web.getSettings().setAllowFileAccess(false);
+            web.getSettings().setAllowContentAccess(false);
+            web.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        }
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setDatabaseEnabled(true);
         web.getSettings().setLoadsImagesAutomatically(true);
@@ -268,6 +304,11 @@ public class WebAppActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                     FileChooserParams params) {
+                if (sandboxed && !sandboxFileUpload) {
+                    callback.onReceiveValue(null);
+                    Toast.makeText(WebAppActivity.this, "File uploads are disabled for this WebApp", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
                 if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
                 pendingFileChooser = callback;
                 try {
@@ -289,6 +330,35 @@ public class WebAppActivity extends Activity {
                     Toast.makeText(WebAppActivity.this, "No file picker available", Toast.LENGTH_LONG).show();
                     return false;
                 }
+            }
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                if (!sandboxed) return;
+                java.util.ArrayList<String> resources = new java.util.ArrayList<String>();
+                java.util.ArrayList<String> androidPermissions = new java.util.ArrayList<String>();
+                for (String resource : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource) && sandboxCamera) {
+                        resources.add(resource);
+                        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) androidPermissions.add(Manifest.permission.CAMERA);
+                    } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource) && sandboxMicrophone) {
+                        resources.add(resource);
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) androidPermissions.add(Manifest.permission.RECORD_AUDIO);
+                    }
+                }
+                if (resources.isEmpty()) { request.deny(); return; }
+                if (androidPermissions.isEmpty()) request.grant(resources.toArray(new String[resources.size()]));
+                else if (pendingWebPermissionRequest == null) {
+                    pendingWebPermissionRequest = request;
+                    pendingWebPermissionNames = resources.toArray(new String[resources.size()]);
+                    requestPermissions(androidPermissions.toArray(new String[androidPermissions.size()]), REQUEST_SANDBOX_MEDIA);
+                } else request.deny();
+            }
+            @Override public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                if (!sandboxed || !sandboxLocation) { callback.invoke(origin, false, false); return; }
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) callback.invoke(origin, true, false);
+                else if (pendingGeoCallback == null) {
+                    pendingGeoCallback = callback; pendingGeoOrigin = origin;
+                    requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, REQUEST_SANDBOX_LOCATION);
+                } else callback.invoke(origin, false, false);
             }
             @Override public void onProgressChanged(WebView view, int value) {
                 progress.setProgress(value);
@@ -784,9 +854,26 @@ public class WebAppActivity extends Activity {
         else web.loadUrl("javascript:" + script);
     }
 
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_SANDBOX_MEDIA && pendingWebPermissionRequest != null) {
+            boolean allowed = grantResults.length > 0;
+            for (int result : grantResults) if (result != PackageManager.PERMISSION_GRANTED) allowed = false;
+            PermissionRequest request = pendingWebPermissionRequest;
+            String[] resources = pendingWebPermissionNames;
+            pendingWebPermissionRequest = null; pendingWebPermissionNames = null;
+            if (allowed) request.grant(resources); else request.deny();
+        } else if (requestCode == REQUEST_SANDBOX_LOCATION && pendingGeoCallback != null) {
+            boolean allowed = false;
+            for (int i = 0; i < permissions.length; i++) if ((Manifest.permission.ACCESS_FINE_LOCATION.equals(permissions[i]) || Manifest.permission.ACCESS_COARSE_LOCATION.equals(permissions[i])) && grantResults[i] == PackageManager.PERMISSION_GRANTED) allowed = true;
+            pendingGeoCallback.invoke(pendingGeoOrigin, allowed, false);
+            pendingGeoCallback = null; pendingGeoOrigin = null;
+        }
+    }
+
     @Override protected void onPause() {
         super.onPause();
-        CookieManager.getInstance().flush();
+        if (activeCookieManager != null) activeCookieManager.flush();
     }
 
     private void installCurrentWebsite() {
