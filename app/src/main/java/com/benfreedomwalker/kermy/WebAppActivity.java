@@ -101,6 +101,7 @@ public class WebAppActivity extends Activity {
 
     private void loadSandboxSettingsFromAppList() {
         String launchUrl = getIntent().getStringExtra("url");
+        String launchId = getIntent().getStringExtra("sandbox_id");
         if (launchUrl == null) return;
         File file = new File(getFilesDir(), "webapps.json");
         if (!file.exists()) return;
@@ -113,7 +114,10 @@ public class WebAppActivity extends Activity {
             JSONArray saved = new JSONArray(raw.toString());
             for (int i = 0; i < saved.length(); i++) {
                 JSONObject item = saved.optJSONObject(i);
-                if (item == null || !item.optString("url", "").equalsIgnoreCase(launchUrl)) continue;
+                if (item == null) continue;
+                if (launchId != null && !launchId.isEmpty()) {
+                    if (!item.optString("sandboxId", "").equals(launchId)) continue;
+                } else if (!item.optString("url", "").equalsIgnoreCase(launchUrl)) continue;
                 sandboxed = item.optBoolean("sandboxed", false);
                 sandboxCamera = item.optBoolean("sandboxCamera", false);
                 sandboxMicrophone = item.optBoolean("sandboxMicrophone", false);
