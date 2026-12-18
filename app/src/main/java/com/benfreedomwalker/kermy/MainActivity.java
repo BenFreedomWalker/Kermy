@@ -545,6 +545,7 @@ public class MainActivity extends Activity {
         try {
             item.put("name", label); item.put("url", address);
             item.put("sandboxed", sandboxToggle.isChecked());
+            if (sandboxToggle.isChecked() && item.optString("sandboxId", "").isEmpty()) item.put("sandboxId", UUID.randomUUID().toString());
             item.put("sandboxCamera", sandboxToggle.isChecked() && cameraToggle.isChecked());
             item.put("sandboxMicrophone", sandboxToggle.isChecked() && microphoneToggle.isChecked());
             item.put("sandboxLocation", sandboxToggle.isChecked() && locationToggle.isChecked());
@@ -851,7 +852,8 @@ public class MainActivity extends Activity {
         boolean sandbox = item != null && item.optBoolean("sandboxed", false);
         intent.putExtra("sandboxed", sandbox);
         if (!sandbox) return;
-        intent.putExtra("sandbox_profile", sandboxProfileName(url));
+        String profileId = item.optString("sandboxId", "");
+        intent.putExtra("sandbox_profile", "kermy_" + (profileId.isEmpty() ? sandboxProfileName(url).substring(6) : profileId.replaceAll("[^A-Za-z0-9_]", "")));
         intent.putExtra("sandbox_camera", item.optBoolean("sandboxCamera", false));
         intent.putExtra("sandbox_microphone", item.optBoolean("sandboxMicrophone", false));
         intent.putExtra("sandbox_location", item.optBoolean("sandboxLocation", false));
