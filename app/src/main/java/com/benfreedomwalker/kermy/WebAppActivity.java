@@ -219,11 +219,11 @@ public class WebAppActivity extends Activity {
         toolbar.addView(addressBar, new LinearLayout.LayoutParams(0, -2, 1));
 
         tabsButton = new TextView(this);
-        tabsButton.setText("Tabs 1");
+        tabsButton.setText("▢ 1");
         tabsButton.setTextSize(15);
         tabsButton.setTextColor(darkMode ? Color.WHITE : Color.rgb(55,55,55));
         tabsButton.setGravity(Gravity.CENTER);
-        tabsButton.setPadding(dp(11),0,dp(11),0);
+        tabsButton.setPadding(dp(9),0,dp(9),0);
         toolbar.addView(tabsButton,new LinearLayout.LayoutParams(-2,dp(42)));
         tabsButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showTabs(); }
@@ -350,40 +350,51 @@ public class WebAppActivity extends Activity {
                     enqueueDownload(url, userAgent, contentDisposition, mimeType);
                 }
             });
+            final float[] longPressPoint = new float[] { 0f, 0f };
+            target.setOnTouchListener(new View.OnTouchListener() {
+                @Override public boolean onTouch(View view, android.view.MotionEvent event) {
+                    if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                        longPressPoint[0] = event.getX();
+                        longPressPoint[1] = event.getY();
+                        lastWebTouchTime = SystemClock.elapsedRealtime();
+                    } else if (event.getAction() == android.view.MotionEvent.ACTION_UP && barExpanded) {
+                        scheduleAddressBarHide();
+                    }
+                    return false;
+                }
+            });
             target.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override public boolean onLongClick(View view) {
-                    WebView.HitTestResult hit = target.getHitTestResult();
-                    if (hit != null) {
-                        int type = hit.getType();
-                        String extra = hit.getExtra();
-                        if ((type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
-                             type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
-                            extra != null && !extra.trim().isEmpty()) {
-                            showLinkOptions(target, extra);
-                            return true;
-                        }
-                        if (type == WebView.HitTestResult.IMAGE_TYPE &&
-                            extra != null && !extra.trim().isEmpty()) {
-                            final String imageUrl = extra;
-                            new AlertDialog.Builder(WebAppActivity.this)
-                                .setItems(new String[] { "Save image" }, new android.content.DialogInterface.OnClickListener() {
-                                    @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                                        enqueueDownload(imageUrl, target.getSettings().getUserAgentString(), null, null);
-                                    }
-                                }).show();
-                            return true;
-                        }
+                    final WebView.HitTestResult hit = target.getHitTestResult();
+                    if (hit != null && hit.getType() == WebView.HitTestResult.IMAGE_TYPE &&
+                        hit.getExtra() != null && !hit.getExtra().trim().isEmpty()) {
+                        final String imageUrl = hit.getExtra();
+                        new AlertDialog.Builder(WebAppActivity.this)
+                            .setItems(new String[] { "Save image" }, new android.content.DialogInterface.OnClickListener() {
+                                @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                                    enqueueDownload(imageUrl, target.getSettings().getUserAgentString(), null, null);
+                                }
+                            }).show();
+                        return true;
                     }
-                    // HitTestResult is often UNKNOWN on newer WebView versions.
-                    // Ask WebView directly for the href under the long-press.
-                    final android.os.Handler hrefHandler = new android.os.Handler(getMainLooper()) {
-                        @Override public void handleMessage(android.os.Message message) {
-                            android.os.Bundle data = message.getData();
-                            String href = data == null ? null : data.getString("url");
-                            if (href != null && !href.trim().isEmpty()) showLinkOptions(target, href);
+                    // Resolve the actual DOM anchor at the touch point. HitTestResult is
+                    // unreliable for text links in several current Android WebView builds.
+                    float density = getResources().getDisplayMetrics().density;
+                    final float x = longPressPoint[0] / density;
+                    final float y = longPressPoint[1] / density;
+                    String script = "(function(){var e=document.elementFromPoint(" + x + "," + y +
+                        ");if(!e)return '';var a=e.closest?e.closest('a'):null;" +
+                        "if(!a){while(e&&e.tagName!=='A')e=e.parentElement;a=e;}" +
+                        "return a?(a.href||''):'';})()";
+                    target.evaluateJavascript(script, new android.webkit.ValueCallback<String>() {
+                        @Override public void onReceiveValue(String value) {
+                            if (value == null || value.length() < 3 || "null".equals(value)) return;
+                            try {
+                                String href = (String) new org.json.JSONTokener(value).nextValue();
+                                if (href != null && !href.trim().isEmpty()) showLinkOptions(target, href);
+                            } catch (Exception ignored) { }
                         }
-                    };
-                    target.requestFocusNodeHref(hrefHandler.obtainMessage());
+                    });
                     return true;
                 }
             });
