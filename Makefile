@@ -30,7 +30,7 @@ all:
 	mkdir -p $(OUT)/classes
 	mkdir -p $(DEPS)
 	if [ ! -f "$(WEBKIT_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/$(WEBKIT_VERSION)/webkit-$(WEBKIT_VERSION).aar" -o "$(WEBKIT_AAR)"; unzip -p "$(WEBKIT_AAR)" classes.jar > "$(WEBKIT_JAR)"; fi
-	if [ ! -f "$(ANNOTATION_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).aar" -o "$(ANNOTATION_AAR)"; unzip -p "$(ANNOTATION_AAR)" classes.jar > "$(ANNOTATION_JAR)"; fi
+	if [ ! -f "$(ANNOTATION_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).jar" -o "$(ANNOTATION_JAR)"; fi
 	if [ ! -f "$(CORE_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/core/core/$(CORE_VERSION)/core-$(CORE_VERSION).aar" -o "$(CORE_AAR)"; unzip -p "$(CORE_AAR)" classes.jar > "$(CORE_JAR)"; fi
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -classpath "$(JAVA_CP)" -d $(OUT)/classes $(SRC)
 	jar cf $(OUT)/classes.jar -C $(OUT)/classes .
