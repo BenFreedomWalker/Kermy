@@ -530,7 +530,7 @@ public class WebAppActivity extends Activity {
         webContainer.removeAllViews();
         webContainer.addView(web, new FrameLayout.LayoutParams(-1,-1));
         if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(web.getUrl() == null ? "" : web.getUrl());
-        if (tabsButton != null) tabsButton.setText("▢ " + tabs.size());
+        if (tabsButton != null) tabsButton.setText(String.valueOf(tabs.size()));
     }
 
     private void showLinkOptions(final WebView target, final String linkUrl) {
