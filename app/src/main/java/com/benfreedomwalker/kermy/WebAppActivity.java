@@ -240,7 +240,7 @@ public class WebAppActivity extends Activity {
         activeCookieManager.setAcceptThirdPartyCookies(web, true);
         if (sandboxed) {
             web.getSettings().setAllowFileAccess(false);
-            web.getSettings().setAllowContentAccess(false);
+            web.getSettings().setAllowContentAccess(sandboxFileUpload);
             web.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         }
         web.getSettings().setDomStorageEnabled(true);
