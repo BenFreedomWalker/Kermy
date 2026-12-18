@@ -724,17 +724,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "Your launcher doesn't support pinned shortcuts", Toast.LENGTH_LONG).show();
                     return;
                 }
-                Bitmap shortcutBitmap = null;
-                JSONArray data = apps();
-                for (int i = 0; i < data.length(); i++) {
-                    JSONObject entry = data.optJSONObject(i);
-                    if (entry != null && entry.optString("url", "").equalsIgnoreCase(url)) {
-                        String path = entry.optString("customIcon", "");
-                        if (path.isEmpty()) path = entry.optString("websiteIcon", "");
-                        if (!path.isEmpty()) shortcutBitmap = BitmapFactory.decodeFile(new File(getFilesDir(), path).getAbsolutePath());
-                        break;
-                    }
-                }
+                Bitmap shortcutBitmap = findWebAppIcon(url);
                 if (shortcutBitmap == null) {
                     int iconId = getResources().getIdentifier("icon", "mipmap", getPackageName());
                     if (iconId != 0) shortcutBitmap = BitmapFactory.decodeResource(getResources(), iconId);
@@ -755,7 +745,7 @@ public class MainActivity extends Activity {
                 Intent install = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
                 install.putExtra(Intent.EXTRA_SHORTCUT_INTENT, launch);
                 install.putExtra(Intent.EXTRA_SHORTCUT_NAME, name);
-                install.putExtra(Intent.EXTRA_SHORTCUT_ICON, shortcutBitmapForLegacy());
+                install.putExtra(Intent.EXTRA_SHORTCUT_ICON, shortcutBitmapForLegacy(url));
                 sendBroadcast(install);
                 Toast.makeText(this, "Shortcut request sent", Toast.LENGTH_SHORT).show();
             }
@@ -764,9 +754,37 @@ public class MainActivity extends Activity {
         }
     }
 
-    private Bitmap shortcutBitmapForLegacy() {
-        int iconId = getResources().getIdentifier("icon", "mipmap", getPackageName());
-        Bitmap bitmap = iconId != 0 ? BitmapFactory.decodeResource(getResources(), iconId) : null;
+    private Bitmap findWebAppIcon(String url) {
+        JSONArray data = apps();
+        for (int i = 0; i < data.length(); i++) {
+            JSONObject entry = data.optJSONObject(i);
+            if (entry == null || !entry.optString("url", "").equalsIgnoreCase(url)) continue;
+            String path = entry.optString("customIcon", "");
+            if (path.isEmpty()) path = entry.optString("websiteIcon", "");
+            if (!path.isEmpty()) {
+                Bitmap bitmap = BitmapFactory.decodeFile(new File(getFilesDir(), path).getAbsolutePath());
+                if (bitmap != null) return bitmap;
+            }
+            String encoded = entry.optString("favicon", "");
+            if (encoded.isEmpty()) encoded = prefs().getString("favicon_" + url.hashCode(), "");
+            if (!encoded.isEmpty()) {
+                try {
+                    byte[] bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    if (bitmap != null) return bitmap;
+                } catch (Exception ignored) {}
+            }
+            break;
+        }
+        return null;
+    }
+
+    private Bitmap shortcutBitmapForLegacy(String url) {
+        Bitmap bitmap = findWebAppIcon(url);
+        if (bitmap == null) {
+            int iconId = getResources().getIdentifier("icon", "mipmap", getPackageName());
+            bitmap = iconId != 0 ? BitmapFactory.decodeResource(getResources(), iconId) : null;
+        }
         if (bitmap == null) {
             bitmap = Bitmap.createBitmap(dp(48), dp(48), Bitmap.Config.ARGB_8888);
             bitmap.eraseColor(Color.rgb(70, 130, 180));
