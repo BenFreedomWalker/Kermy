@@ -670,11 +670,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void deleteFolder(final String folderName) {
+        new AlertDialog.Builder(this)
+            .setTitle("Delete folder")
+            .setMessage("Delete \"" + folderName + "\"? WebApps inside it will remain in All and become unassigned.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete", new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                    JSONArray list = folders();
+                    JSONArray remaining = new JSONArray();
+                    for (int i = 0; i < list.length(); i++) {
+                        String value = list.optString(i);
+                        if (!value.equals(folderName)) remaining.put(value);
+                    }
+                    saveFolders(remaining);
+
+                    JSONArray data = apps();
+                    for (int i = 0; i < data.length(); i++) {
+                        JSONObject item = data.optJSONObject(i);
+                        if (item != null && item.optString("folder", "").equals(folderName)) {
+                            item.remove("folder");
+                        }
+                    }
+                    saveApps(data);
+
+                    if (folderName.equals(currentFolder)) currentFolder = "All";
+                    if (folderName.equals(prefs().getString("start_folder", "All"))) {
+                        prefs().edit().putString("start_folder", "All").apply();
+                    }
+                    if (drawer != null && drawer.isShowing()) drawer.dismiss();
+                    renderApps();
+                    Toast.makeText(MainActivity.this, "Folder deleted", Toast.LENGTH_SHORT).show();
+                }
+            }).show();
+    }
+
     private void addDrawerFolder(LinearLayout panel, final String folderName, boolean selected) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
         TextView entry = text((selected ? "●  " : "   ") + folderName, 15,
             prefs().getBoolean("dark_mode", false) ? Color.WHITE : Color.rgb(35,35,35));
         entry.setGravity(Gravity.CENTER_VERTICAL);
-        entry.setPadding(dp(22), dp(13), dp(18), dp(13));
+        entry.setPadding(dp(22), dp(13), dp(8), dp(13));
         entry.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 currentFolder = folderName;
@@ -682,7 +721,32 @@ public class MainActivity extends Activity {
                 renderApps();
             }
         });
-        panel.addView(entry);
+        row.addView(entry, new LinearLayout.LayoutParams(0, -2, 1));
+
+        if (!folderName.equals("All")) {
+            TextView more = text("⋮", 22,
+                prefs().getBoolean("dark_mode", false) ? Color.LTGRAY : Color.DKGRAY);
+            more.setGravity(Gravity.CENTER);
+            more.setPadding(dp(16), dp(7), dp(18), dp(7));
+            more.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    PopupMenu menu = new PopupMenu(MainActivity.this, more);
+                    menu.getMenu().add("Delete folder");
+                    menu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+                        @Override public boolean onMenuItemClick(android.view.MenuItem item) {
+                            if (item.getTitle().toString().equals("Delete folder")) {
+                                deleteFolder(folderName);
+                                return true;
+                            }
+                            return false;
+                        }
+                    });
+                    menu.show();
+                }
+            });
+            row.addView(more, new LinearLayout.LayoutParams(-2, -2));
+        }
+        panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void showDrawer() {
