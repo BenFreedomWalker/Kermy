@@ -19,6 +19,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.SystemClock;
 import android.os.Environment;
 import android.provider.MediaStore;
@@ -65,6 +66,11 @@ public class WebAppActivity extends Activity {
     private WebView web;
     private ProgressBar progress;
     private EditText addressBar;
+    private LinearLayout toolbar;
+    private TextView barToggle;
+    private Handler barHandler;
+    private Runnable hideBarRunnable;
+    private boolean barExpanded = true;
     private PopupWindow drawer;
     private String currentIconBase64 = "";
     private String searchEngine = "Google";
@@ -129,8 +135,8 @@ public class WebAppActivity extends Activity {
                 return insets;
             }
         });
-        if (!webAppMode) {
-        LinearLayout toolbar = new LinearLayout(this);
+        barHandler = new Handler();
+        toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.setPadding(dp(7), dp(3), dp(5), dp(3));
@@ -149,18 +155,19 @@ public class WebAppActivity extends Activity {
         addressBar.setPadding(dp(8), dp(7), dp(4), dp(7));
         toolbar.addView(addressBar, new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView menu = new TextView(this);
-        menu.setText("⋮");
-        menu.setTextSize(27);
-        menu.setTextColor(Color.rgb(55,55,55));
-        menu.setGravity(Gravity.CENTER);
-        menu.setPadding(dp(12), 0, dp(9), 0);
-        toolbar.addView(menu, new LinearLayout.LayoutParams(-2, dp(42)));
-        menu.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showDrawer(); }
-        });
-        root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+        if (!webAppMode) {
+            TextView menu = new TextView(this);
+            menu.setText("⋮");
+            menu.setTextSize(27);
+            menu.setTextColor(darkMode ? Color.WHITE : Color.rgb(55,55,55));
+            menu.setGravity(Gravity.CENTER);
+            menu.setPadding(dp(12), 0, dp(9), 0);
+            toolbar.addView(menu, new LinearLayout.LayoutParams(-2, dp(42)));
+            menu.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { showDrawer(); }
+            });
         }
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
@@ -170,6 +177,28 @@ public class WebAppActivity extends Activity {
         LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(3));
         progressLp.topMargin = dp(3);
         root.addView(progress, progressLp);
+
+        barToggle = new TextView(this);
+        barToggle.setText("⌃");
+        barToggle.setTextSize(23);
+        barToggle.setTextColor(darkMode ? Color.LTGRAY : Color.rgb(30,30,30));
+        barToggle.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        barToggle.setPadding(0, 0, dp(12), 0);
+        barToggle.setBackgroundColor(Color.TRANSPARENT);
+        root.addView(barToggle, new LinearLayout.LayoutParams(-1, dp(19)));
+        barToggle.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (barExpanded) collapseAddressBar();
+                else expandAddressBar();
+            }
+        });
+
+        hideBarRunnable = new Runnable() {
+            @Override public void run() {
+                if (addressBar != null && addressBar.hasFocus()) return;
+                collapseAddressBar();
+            }
+        };
 
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
@@ -185,6 +214,8 @@ public class WebAppActivity extends Activity {
             @Override public boolean onTouch(View view, android.view.MotionEvent event) {
                 if (event.getAction() == android.view.MotionEvent.ACTION_DOWN)
                     lastWebTouchTime = SystemClock.elapsedRealtime();
+                else if (event.getAction() == android.view.MotionEvent.ACTION_UP && barExpanded)
+                    scheduleAddressBarHide();
                 return false;
             }
         });
@@ -230,6 +261,7 @@ public class WebAppActivity extends Activity {
                 if (addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
                 applyDarkReader();
                 installDownloadHooks();
+                scheduleAddressBarHide();
             }
         });
 
@@ -293,6 +325,7 @@ public class WebAppActivity extends Activity {
                 if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH ||
                     (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
                     navigateFromAddress(view.getText().toString());
+                    scheduleAddressBarHide();
                     return true;
                 }
                 return false;
@@ -602,6 +635,41 @@ public class WebAppActivity extends Activity {
             pendingBlobData = null; pendingBlobName = null; pendingBlobMime = null;
             Toast.makeText(this, "Storage permission is needed to save downloads", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void scheduleAddressBarHide() {
+        if (barHandler == null || hideBarRunnable == null || !barExpanded) return;
+        barHandler.removeCallbacks(hideBarRunnable);
+        barHandler.postDelayed(hideBarRunnable, 2800);
+    }
+
+    private void expandAddressBar() {
+        if (barHandler != null && hideBarRunnable != null) barHandler.removeCallbacks(hideBarRunnable);
+        barExpanded = true;
+        toolbar.setVisibility(View.VISIBLE);
+        progress.setVisibility(progress.getProgress() >= 100 ? View.GONE : View.VISIBLE);
+        barToggle.setText("⌃");
+        toolbar.setTranslationY(-toolbar.getHeight());
+        toolbar.setAlpha(0f);
+        toolbar.animate().translationY(0).alpha(1f).setDuration(180).start();
+        if (progress.getProgress() >= 100) progress.setVisibility(View.GONE);
+        scheduleAddressBarHide();
+    }
+
+    private void collapseAddressBar() {
+        if (!barExpanded) return;
+        if (barHandler != null && hideBarRunnable != null) barHandler.removeCallbacks(hideBarRunnable);
+        barExpanded = false;
+        toolbar.animate().translationY(-toolbar.getHeight()).alpha(0f).setDuration(180)
+            .withEndAction(new Runnable() {
+                @Override public void run() {
+                    toolbar.setVisibility(View.GONE);
+                    toolbar.setTranslationY(0);
+                    toolbar.setAlpha(1f);
+                }
+            }).start();
+        progress.setVisibility(View.GONE);
+        barToggle.setText("⌄");
     }
 
     private void navigateFromAddress(String input) {
