@@ -729,26 +729,23 @@ public class WebAppActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 8203) return;
         if (requestCode == REQUEST_DOWNLOAD_PERMISSION) {
-            super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-                    if (requestCode == 8203) return;
-                    if (requestCode != REQUEST_DOWNLOAD_PERMISSION) return;
-                    if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                        if (pendingBlobData != null) {
-                            String data = pendingBlobData, name = pendingBlobName, mime = pendingBlobMime;
-                            pendingBlobData = null; pendingBlobName = null; pendingBlobMime = null;
-                            saveDataUrlNow(data, name, mime);
-                        } else if (pendingDownloadUrl != null) {
-                            String url = pendingDownloadUrl;
-                            String agent = pendingDownloadAgent;
-                            String disposition = pendingDownloadDisposition;
-                            String mime = pendingDownloadMime;
-                            pendingDownloadUrl = null;
-                            enqueueDownload(url, agent, disposition, mime);
-                        }
-                    } else {
-                        pendingBlobData = null; pendingBlobName = null; pendingBlobMime = null;
-                        Toast.makeText(this, "Storage permission is needed to save downloads", Toast.LENGTH_LONG).show();
-                    }
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (pendingBlobData != null) {
+                    String data = pendingBlobData, name = pendingBlobName, mime = pendingBlobMime;
+                    pendingBlobData = null; pendingBlobName = null; pendingBlobMime = null;
+                    saveDataUrlNow(data, name, mime);
+                } else if (pendingDownloadUrl != null) {
+                    String url = pendingDownloadUrl;
+                    String agent = pendingDownloadAgent;
+                    String disposition = pendingDownloadDisposition;
+                    String mime = pendingDownloadMime;
+                    pendingDownloadUrl = null;
+                    enqueueDownload(url, agent, disposition, mime);
+                }
+            } else {
+                pendingBlobData = null; pendingBlobName = null; pendingBlobMime = null;
+                Toast.makeText(this, "Storage permission is needed to save downloads", Toast.LENGTH_LONG).show();
+            }
         } else if (requestCode == REQUEST_SANDBOX_MEDIA && pendingWebPermissionRequest != null) {
             boolean allowed = grantResults.length > 0;
             for (int result : grantResults) if (result != PackageManager.PERMISSION_GRANTED) allowed = false;
@@ -763,6 +760,156 @@ public class WebAppActivity extends Activity {
             pendingGeoCallback = null; pendingGeoOrigin = null;
         }
     }
+
+    private void scheduleAddressBarHide() {
+        if (barHandler == null || hideBarRunnable == null || !barExpanded) return;
+        barHandler.removeCallbacks(hideBarRunnable);
+        barHandler.postDelayed(hideBarRunnable, 2800);
+    }
+
+    private void expandAddressBar() {
+        if (barHandler != null && hideBarRunnable != null) barHandler.removeCallbacks(hideBarRunnable);
+        barExpanded = true;
+        toolbar.setVisibility(View.VISIBLE);
+        progress.setVisibility(progress.getProgress() >= 100 ? View.GONE : View.VISIBLE);
+        barToggle.setText("˄");
+        toolbar.setTranslationY(-toolbar.getHeight());
+        toolbar.setAlpha(0f);
+        toolbar.animate().translationY(0).alpha(1f).setDuration(180).start();
+        if (progress.getProgress() >= 100) progress.setVisibility(View.GONE);
+        scheduleAddressBarHide();
+    }
+
+    private void collapseAddressBar() {
+        if (!barExpanded) return;
+        if (barHandler != null && hideBarRunnable != null) barHandler.removeCallbacks(hideBarRunnable);
+        barExpanded = false;
+        toolbar.animate().translationY(-toolbar.getHeight()).alpha(0f).setDuration(180)
+            .withEndAction(new Runnable() {
+                @Override public void run() {
+                    toolbar.setVisibility(View.GONE);
+                    toolbar.setTranslationY(0);
+                    toolbar.setAlpha(1f);
+                }
+            }).start();
+        progress.setVisibility(View.GONE);
+        barToggle.setText("˅");
+    }
+
+    private void navigateFromAddress(String input) {
+        String value = input == null ? "" : input.trim();
+        if (value.isEmpty()) return;
+        if (addressBar != null) {
+            ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(addressBar.getWindowToken(), 0);
+            addressBar.clearFocus();
+        }
+        String destination;
+        if (value.matches("(?i)^https?://.*")) {
+            destination = value;
+        } else if (value.matches("(?i)^[a-z0-9.-]+\\.[a-z]{2,}([/:?#].*)?$") || value.startsWith("localhost")) {
+            destination = "https://" + value;
+        } else {
+            try {
+                String query = URLEncoder.encode(value, "UTF-8");
+                destination = searchEngine.equals("DuckDuckGo")
+                    ? "https://duckduckgo.com/?q=" + query
+                    : "https://www.google.com/search?q=" + query;
+            } catch (Exception e) { return; }
+        }
+        web.loadUrl(destination);
+    }
+
+    private void showDrawer() {
+        if (drawer != null && drawer.isShowing()) { drawer.dismiss(); return; }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Color.WHITE);
+        panel.setElevation(dp(12));
+
+        TextView heading = menuItem("Kermy browser");
+        heading.setTextSize(19);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        panel.addView(heading);
+        View line = new View(this);
+        line.setBackgroundColor(Color.rgb(230,230,230));
+        panel.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+
+        TextView install = menuItem("＋  Install current website as WebApp");
+        install.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { if (drawer != null) drawer.dismiss(); installCurrentWebsite(); }
+        });
+        panel.addView(install);
+
+        TextView darkReader = menuItem("Dark Reader: " +
+            (getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("dark_reader", false) ? "On" : "Off"));
+        darkReader.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean enabled = !getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("dark_reader", false);
+                getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putBoolean("dark_reader", enabled).apply();
+                darkReader.setText("Dark Reader: " + (enabled ? "On" : "Off"));
+                applyDarkReader();
+            }
+        });
+        panel.addView(darkReader);
+
+        TextView reload = menuItem("↻  Reload page");
+        reload.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { if (drawer != null) drawer.dismiss(); web.reload(); }
+        });
+        panel.addView(reload);
+
+        TextView engine = menuItem("Search engine: " + searchEngine);
+        engine.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                searchEngine = searchEngine.equals("Google") ? "DuckDuckGo" : "Google";
+                getSharedPreferences("kermy_apps", MODE_PRIVATE).edit().putString("search_engine", searchEngine).apply();
+                engine.setText("Search engine: " + searchEngine);
+            }
+        });
+        panel.addView(engine);
+
+        TextView external = menuItem("Open in external browser");
+        external.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (drawer != null) drawer.dismiss();
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(web.getUrl()));
+                    startActivity(intent);
+                } catch (Exception e) { Toast.makeText(WebAppActivity.this, "No browser found", Toast.LENGTH_SHORT).show(); }
+            }
+        });
+        panel.addView(external);
+
+        TextView home = menuItem("Home — WebApps");
+        home.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (drawer != null) drawer.dismiss();
+                finish();
+            }
+        });
+        panel.addView(home);
+
+        drawer = new PopupWindow(panel, dp(290), -1, true);
+        drawer.setBackgroundDrawable(rounded(Color.WHITE, 0));
+        drawer.setOutsideTouchable(true);
+        drawer.setElevation(dp(16));
+        drawer.showAtLocation(getWindow().getDecorView(), Gravity.RIGHT | Gravity.TOP, 0, 0);
+    }
+
+    private void applyDarkReader() {
+        if (web == null) return;
+        boolean enabled = getSharedPreferences("kermy_apps", MODE_PRIVATE).getBoolean("dark_reader", false);
+        String css = enabled
+            ? "html{background:#181818!important;filter:invert(1) hue-rotate(180deg)!important}img,video,canvas,picture,svg{filter:invert(1) hue-rotate(180deg)!important}"
+            : "html{filter:none!important;background:initial!important}img,video,canvas,picture,svg{filter:none!important}";
+        String script = "(function(){var id='kermy-dark-reader';var old=document.getElementById(id);if(old)old.remove();var s=document.createElement('style');s.id=id;s.textContent=" +
+            JSONObject.quote(css) + ";(document.head||document.documentElement).appendChild(s);})();";
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+        else web.loadUrl("javascript:" + script);
+    }
+
+
+
     @Override protected void onPause() {
         super.onPause();
         if (activeCookieManager != null) activeCookieManager.flush();
