@@ -31,9 +31,20 @@ all:
 	@trap 'status=$$?; if [ "$$status" -eq 0 ]; then printf "\\n\\033[32m[BUILD SUCCESS]\\033[0m APK: %s/%s\\n" "$(OUT)" "$(APK_NAME)"; else printf "\\n\\033[31m[BUILD FAILED]\\033[0m Exit code: %s\\n" "$$status" >&2; fi' EXIT
 	mkdir -p $(OUT)/classes
 	mkdir -p $(DEPS)
-	if [ ! -f "$(WEBKIT_JAR)" ]; then curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/$(WEBKIT_VERSION)/webkit-$(WEBKIT_VERSION).aar" -o "$(WEBKIT_AAR)"; unzip -p "$(WEBKIT_AAR)" classes.jar > "$(WEBKIT_JAR)"; fi
-	if [ ! -f "$(ANNOTATION_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).jar" -o "$(ANNOTATION_JAR)"; fi
-	if [ ! -f "$(CORE_JAR)" ]; then curl -fL "https://dl.google.com/dl/android/maven2/androidx/core/core/$(CORE_VERSION)/core-$(CORE_VERSION).aar" -o "$(CORE_AAR)"; unzip -p "$(CORE_AAR)" classes.jar > "$(CORE_JAR)"; fi
+	if [ ! -f "$(WEBKIT_JAR)" ]; then
+		echo "Downloading AndroidX WebKit $(WEBKIT_VERSION)..."
+		curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/$(WEBKIT_VERSION)/webkit-$(WEBKIT_VERSION).aar" -o "$(WEBKIT_AAR)"
+		unzip -p "$(WEBKIT_AAR)" classes.jar > "$(WEBKIT_JAR)"
+	fi
+	if [ ! -f "$(ANNOTATION_JAR)" ]; then
+		echo "Downloading AndroidX Annotation $(ANNOTATION_VERSION)..."
+		curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/$(ANNOTATION_VERSION)/annotation-$(ANNOTATION_VERSION).jar" -o "$(ANNOTATION_JAR)"
+	fi
+	if [ ! -f "$(CORE_JAR)" ]; then
+		echo "Downloading AndroidX Core $(CORE_VERSION)..."
+		curl $(CURL_PROXY) -fL "https://dl.google.com/dl/android/maven2/androidx/core/core/$(CORE_VERSION)/core-$(CORE_VERSION).aar" -o "$(CORE_AAR)"
+		unzip -p "$(CORE_AAR)" classes.jar > "$(CORE_JAR)"
+	fi
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -classpath "$(JAVA_CP)" -d $(OUT)/classes $(SRC)
 	jar cf $(OUT)/classes.jar -C $(OUT)/classes .
 	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --classpath "$(JAVA_CP)" --output $(OUT) $(OUT)/classes.jar $(WEBKIT_JAR) $(ANNOTATION_JAR) $(CORE_JAR)
