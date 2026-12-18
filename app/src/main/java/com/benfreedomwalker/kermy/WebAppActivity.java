@@ -539,10 +539,18 @@ public class WebAppActivity extends Activity {
             String label=tabs.get(i).getTitle();
             if(label==null || label.trim().isEmpty()) label=tabs.get(i).getUrl();
             if(label==null || label.trim().isEmpty()) label="New tab";
-            TextView item=menuItem((i==activeTab ? "●  " : "   ")+label+"     ×");
-            item.setOnClickListener(v -> { switchToTab(index); });
-            item.setOnLongClickListener(v -> { closeTab(index); return true; });
-            panel.addView(item);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView item = menuItem((i==activeTab ? "●  " : "   ")+label);
+            item.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+            item.setOnClickListener(v -> switchToTab(index));
+            TextView close = menuItem("×");
+            close.setGravity(Gravity.CENTER);
+            close.setOnClickListener(v -> closeTab(index));
+            row.addView(item);
+            row.addView(close,new LinearLayout.LayoutParams(dp(42),-2));
+            panel.addView(row);
         }
         PopupWindow popup=new PopupWindow(panel,dp(300),-2,true);
         popup.setBackgroundDrawable(rounded(Color.WHITE,12));
