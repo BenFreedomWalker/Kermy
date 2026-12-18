@@ -219,7 +219,7 @@ public class WebAppActivity extends Activity {
         toolbar.addView(addressBar, new LinearLayout.LayoutParams(0, -2, 1));
 
         tabsButton = new TextView(this);
-        tabsButton.setText("▢ 1");
+        tabsButton.setText("1");
         tabsButton.setTextSize(15);
         tabsButton.setTextColor(darkMode ? Color.WHITE : Color.rgb(55,55,55));
         tabsButton.setGravity(Gravity.CENTER);
