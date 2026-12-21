@@ -85,6 +85,24 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         currentFolder = prefs().getString("start_folder", "All");
         buildUi();
+        openIncomingWebLink(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openIncomingWebLink(intent);
+    }
+
+    private void openIncomingWebLink(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        Uri uri = intent.getData();
+        if (uri == null) return;
+        String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return;
+        Intent browser = new Intent(this, WebAppActivity.class);
+        browser.putExtra("url", uri.toString());
+        startActivity(browser);
     }
 
     private void buildUi() {
