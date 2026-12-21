@@ -10,6 +10,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.UUID;
 import android.os.Bundle;
+import android.os.Build;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -116,7 +117,7 @@ public class SettingsActivity extends Activity {
 
     private void openDefaultBrowserSettings() {
         if (Build.VERSION.SDK_INT >= 29) {
-            RoleManager roles = (RoleManager)getSystemService(ROLE_SERVICE);
+            RoleManager roles = getSystemService(RoleManager.class);
             if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
                 if (roles.isRoleHeld(RoleManager.ROLE_BROWSER)) {
                     Toast.makeText(this, "Kermy is already the default browser", Toast.LENGTH_SHORT).show();
