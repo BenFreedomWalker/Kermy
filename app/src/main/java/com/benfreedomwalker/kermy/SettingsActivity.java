@@ -1,7 +1,9 @@
 package com.benfreedomwalker.kermy;
 
 import android.app.Activity;
+import android.app.role.RoleManager;
 import android.content.Intent;
+import android.provider.Settings;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import java.net.HttpURLConnection;
@@ -26,6 +28,7 @@ import org.json.JSONObject;
 
 public class SettingsActivity extends Activity {
     private static final int EXPORT_APPS = 7101;
+    private TextView defaultBrowserAction;
     private static final int IMPORT_APPS = 7102;
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -109,6 +112,48 @@ public class SettingsActivity extends Activity {
         out.flush(); out.getFD().sync(); out.close();
         if (file.exists() && !file.delete()) throw new Exception("Cannot replace WebApps file");
         if (!temp.renameTo(file)) throw new Exception("Cannot save WebApps file");
+    }
+
+    private void openDefaultBrowserSettings() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager roles = (RoleManager)getSystemService(ROLE_SERVICE);
+            if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+                if (roles.isRoleHeld(RoleManager.ROLE_BROWSER)) {
+                    Toast.makeText(this, "Kermy is already the default browser", Toast.LENGTH_SHORT).show();
+                    updateDefaultBrowserAction();
+                } else {
+                    startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 7103);
+                }
+                return;
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 24) {
+                startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
+            } else {
+                Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"));
+                startActivity(view);
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Open Android Settings and choose Kermy under Default apps", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void updateDefaultBrowserAction() {
+        if (defaultBrowserAction == null) return;
+        boolean isDefault = false;
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager roles = (RoleManager)getSystemService(ROLE_SERVICE);
+            isDefault = roles != null && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)
+                && roles.isRoleHeld(RoleManager.ROLE_BROWSER);
+        }
+        defaultBrowserAction.setText(isDefault ? "Kermy is the default browser" : "Set as default browser");
+        defaultBrowserAction.setEnabled(!isDefault);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateDefaultBrowserAction();
     }
 
     private void downloadMissingFavicons(final TextView button) {
@@ -196,6 +241,28 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams sectionLp = new LinearLayout.LayoutParams(-1, -2);
         sectionLp.topMargin = dp(28); sectionLp.bottomMargin = dp(10);
         root.addView(general, sectionLp);
+
+        LinearLayout defaultBrowserCard = new LinearLayout(this);
+        defaultBrowserCard.setOrientation(LinearLayout.VERTICAL);
+        defaultBrowserCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        defaultBrowserCard.setBackground(shape(card, 16));
+        TextView defaultBrowserTitle = text("Default browser", 16, fg);
+        defaultBrowserCard.addView(defaultBrowserTitle);
+        TextView defaultBrowserInfo = text("Use Kermy to open web links from other apps.", 12, Color.GRAY);
+        LinearLayout.LayoutParams defaultInfoLp = new LinearLayout.LayoutParams(-1, -2);
+        defaultInfoLp.topMargin = dp(4);
+        defaultBrowserCard.addView(defaultBrowserInfo, defaultInfoLp);
+        defaultBrowserAction = text("Set as default browser", 15, fg);
+        defaultBrowserAction.setGravity(Gravity.CENTER);
+        defaultBrowserAction.setPadding(dp(12), dp(12), dp(12), dp(12));
+        defaultBrowserAction.setBackground(shape(dark ? Color.rgb(55,55,55) : Color.rgb(238,238,238), 12));
+        LinearLayout.LayoutParams defaultActionLp = new LinearLayout.LayoutParams(-1, -2);
+        defaultActionLp.topMargin = dp(12);
+        defaultBrowserCard.addView(defaultBrowserAction, defaultActionLp);
+        defaultBrowserAction.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openDefaultBrowserSettings(); }
+        });
+        root.addView(defaultBrowserCard, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout engineCard = new LinearLayout(this);
         engineCard.setOrientation(LinearLayout.VERTICAL);
