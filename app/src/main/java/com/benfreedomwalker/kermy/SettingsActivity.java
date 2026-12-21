@@ -144,7 +144,7 @@ public class SettingsActivity extends Activity {
         if (defaultBrowserAction == null) return;
         boolean isDefault = false;
         if (Build.VERSION.SDK_INT >= 29) {
-            RoleManager roles = (RoleManager)getSystemService(ROLE_SERVICE);
+            RoleManager roles = getSystemService(RoleManager.class);
             isDefault = roles != null && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)
                 && roles.isRoleHeld(RoleManager.ROLE_BROWSER);
         }
