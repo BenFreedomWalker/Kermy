@@ -3,7 +3,10 @@ package com.benfreedomwalker.kermy;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.Context;
 import android.os.Build;
 import android.util.Log;
@@ -28,34 +31,36 @@ public class KermyPushService extends PushService {
         byte[] bytes = message.getContent();
         if (bytes == null || bytes.length == 0) return;
 
-        String payload = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-        String title = "Website notification";
-        String body = payload;
-        try {
-            JSONObject json = new JSONObject(payload);
-            title = json.optString("title", title);
-            body = json.optString("body", json.optString("message", payload));
-        } catch (Exception ignored) {}
-
+        // Telegram Web Push contains an encrypted MTProto wake-up payload, not display text.
+        // The WebView session decrypts and syncs it after the user opens Telegram.
         Context context = getApplicationContext();
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID, "Website notifications", NotificationManager.IMPORTANCE_DEFAULT);
+                CHANNEL_ID, "Telegram notifications", NotificationManager.IMPORTANCE_DEFAULT);
             manager.createNotificationChannel(channel);
         }
+        Intent openTelegram = new Intent(context, MainActivity.class);
+        openTelegram.setAction(Intent.ACTION_VIEW);
+        openTelegram.setData(Uri.parse("https://web.telegram.org/k/"));
+        openTelegram.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent contentIntent = PendingIntent.getActivity(
+            context, 7310, openTelegram, pendingFlags);
+
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(context, CHANNEL_ID)
             : new Notification.Builder(context);
         Notification notification = builder
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(new Notification.BigTextStyle().bigText(body))
+            .setContentTitle("Telegram")
+            .setContentText("New activity — open Kermy to sync your messages.")
+            .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build();
-        manager.notify((int) (System.currentTimeMillis() & 0x7fffffff), notification);
+        manager.notify(7310, notification);
     }
 
     @Override public void onNewEndpoint(PushEndpoint endpoint, String instance) {
