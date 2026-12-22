@@ -1,6 +1,11 @@
 package com.benfreedomwalker.kermy;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.pm.PackageManager;
+import android.Manifest;
+import org.unifiedpush.android.connector.ConstantsKt;
+import org.unifiedpush.android.connector.UnifiedPush;
 import android.app.role.RoleManager;
 import android.content.Intent;
 import android.provider.Settings;
@@ -199,6 +204,39 @@ public class SettingsActivity extends Activity {
         }, "Kermy-Favicon-Download").start();
     }
 
+    private void enablePushNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 7110);
+            Toast.makeText(this, "Allow notifications, then tap Enable push notifications again.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final java.util.List<String> distributors = UnifiedPush.getDistributors(this);
+        if (distributors == null || distributors.isEmpty()) {
+            new AlertDialog.Builder(this)
+                .setTitle("No push distributor found")
+                .setMessage("Install and open Sunup (or another UnifiedPush distributor), then return here.")
+                .setPositiveButton("OK", null)
+                .show();
+            return;
+        }
+        final String[] choices = distributors.toArray(new String[distributors.size()]);
+        new AlertDialog.Builder(this)
+            .setTitle("Choose push distributor")
+            .setItems(choices, new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                    try {
+                        UnifiedPush.saveDistributor(SettingsActivity.this, choices[which]);
+                        UnifiedPush.register(SettingsActivity.this, ConstantsKt.INSTANCE_DEFAULT, "Kermy", null);
+                        prefs().edit().putBoolean("push_enabled", true).apply();
+                        Toast.makeText(SettingsActivity.this, "Push registration requested", Toast.LENGTH_LONG).show();
+                    } catch (Exception e) {
+                        Toast.makeText(SettingsActivity.this, "Push setup failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }
+            }).show();
+    }
+
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
     private android.content.SharedPreferences prefs() { return getSharedPreferences("kermy_apps", MODE_PRIVATE); }
     private TextView text(String value, int size, int color) {
@@ -264,6 +302,30 @@ public class SettingsActivity extends Activity {
             @Override public void onClick(View v) { openDefaultBrowserSettings(); }
         });
         root.addView(defaultBrowserCard, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout pushCard = new LinearLayout(this);
+        pushCard.setOrientation(LinearLayout.VERTICAL);
+        pushCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        pushCard.setBackground(shape(card, 16));
+        LinearLayout.LayoutParams pushCardLp = new LinearLayout.LayoutParams(-1, -2);
+        pushCardLp.topMargin = dp(10);
+        TextView pushTitle = text("Website notifications", 16, fg);
+        pushCard.addView(pushTitle);
+        TextView pushInfo = text("Receive website push notifications through a local UnifiedPush distributor. No Kermy server is used.", 12, Color.GRAY);
+        LinearLayout.LayoutParams pushInfoLp = new LinearLayout.LayoutParams(-1, -2);
+        pushInfoLp.topMargin = dp(4);
+        pushCard.addView(pushInfo, pushInfoLp);
+        TextView pushAction = text("Enable push notifications", 15, fg);
+        pushAction.setGravity(Gravity.CENTER);
+        pushAction.setPadding(dp(12), dp(12), dp(12), dp(12));
+        pushAction.setBackground(shape(dark ? Color.rgb(55,55,55) : Color.rgb(238,238,238), 12));
+        LinearLayout.LayoutParams pushActionLp = new LinearLayout.LayoutParams(-1, -2);
+        pushActionLp.topMargin = dp(12);
+        pushCard.addView(pushAction, pushActionLp);
+        pushAction.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { enablePushNotifications(); }
+        });
+        root.addView(pushCard);
 
         LinearLayout engineCard = new LinearLayout(this);
         engineCard.setOrientation(LinearLayout.VERTICAL);
