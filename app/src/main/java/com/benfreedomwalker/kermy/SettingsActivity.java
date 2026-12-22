@@ -161,6 +161,7 @@ public class SettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         updateDefaultBrowserAction();
+        updatePushDistributorStatus();
     }
 
     private void downloadMissingFavicons(final TextView button) {
