@@ -81,12 +81,17 @@ all:
 		fi
 		unzip -p "$(UNIFIEDPUSH_AAR)" classes.jar > "$(UNIFIEDPUSH_JAR)"
 	fi
+	if [ -f "$(KOTLIN_JAR)" ] && ! unzip -tq "$(KOTLIN_JAR)" >/dev/null 2>&1; then
+		echo "Invalid or incomplete archive: $(KOTLIN_JAR)"
+		rm -f "$(KOTLIN_JAR)"
+	fi
 	if [ ! -f "$(KOTLIN_JAR)" ]; then
 		echo
 		echo "=== Kotlin Standard Library $(KOTLIN_VERSION) ==="
 		echo "Download URL: https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/$(KOTLIN_VERSION)/kotlin-stdlib-$(KOTLIN_VERSION).jar"
 		echo "Save JAR as:  $(KOTLIN_JAR)"
 		curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/$(KOTLIN_VERSION)/kotlin-stdlib-$(KOTLIN_VERSION).jar" -o "$(KOTLIN_JAR)" || { echo "Download failed. Place the JAR at $(KOTLIN_JAR) and run make again."; exit 1; }
+		unzip -tq "$(KOTLIN_JAR)" >/dev/null || { rm -f "$(KOTLIN_JAR)"; echo "Downloaded file is not a valid JAR. Check the proxy/download response and run make again."; exit 1; }
 	fi
 	if [ ! -f "$(KOTLIN_ANNOTATIONS_JAR)" ]; then
 		echo
@@ -95,12 +100,17 @@ all:
 		echo "Save JAR as:  $(KOTLIN_ANNOTATIONS_JAR)"
 		curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.jar" -o "$(KOTLIN_ANNOTATIONS_JAR)" || { echo "Download failed. Place the JAR at $(KOTLIN_ANNOTATIONS_JAR) and run make again."; exit 1; }
 	fi
+	if [ -f "$(TINK_JAR)" ] && ! unzip -tq "$(TINK_JAR)" >/dev/null 2>&1; then
+		echo "Invalid or incomplete archive: $(TINK_JAR)"
+		rm -f "$(TINK_JAR)"
+	fi
 	if [ ! -f "$(TINK_JAR)" ]; then
 		echo
 		echo "=== Google Tink Android $(TINK_VERSION) ==="
 		echo "Download URL: https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink-android/$(TINK_VERSION)/tink-android-$(TINK_VERSION).jar"
 		echo "Save JAR as:  $(TINK_JAR)"
 		curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink-android/$(TINK_VERSION)/tink-android-$(TINK_VERSION).jar" -o "$(TINK_JAR)" || { echo "Download failed. Place the JAR at $(TINK_JAR) and run make again."; exit 1; }
+		unzip -tq "$(TINK_JAR)" >/dev/null || { rm -f "$(TINK_JAR)"; echo "Downloaded file is not a valid JAR. Check the proxy/download response and run make again."; exit 1; }
 	fi
 	if [ ! -f "$(PROTOBUF_JAR)" ]; then
 		echo
