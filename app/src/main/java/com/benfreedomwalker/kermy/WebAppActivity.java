@@ -331,7 +331,7 @@ public class WebAppActivity extends Activity {
             target.addJavascriptInterface(new WebNotificationBridge(), "KermyNotifications");
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 WebViewCompat.addDocumentStartJavaScript(target, telegramPushCompatibilityScript(),
-                    java.util.Collections.singleton("https://web.telegram.org/*"));
+                    java.util.Collections.singleton("https://web.telegram.org"));
             }
             activeCookieManager.setAcceptCookie(true);
             activeCookieManager.setAcceptThirdPartyCookies(target, true);
