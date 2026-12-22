@@ -245,15 +245,19 @@ public class SettingsActivity extends Activity {
     }
 
     private void choosePushDistributor() {
-        UnifiedPush.tryPickDistributor(this, success -> {
-            if (success) {
-                updatePushDistributorStatus();
-                registerForUnifiedPush();
-            } else {
-                Toast.makeText(this, "No push service was selected", Toast.LENGTH_LONG).show();
-            }
-            return null;
-        });
+        UnifiedPush.tryPickDistributor(this,
+            new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
+                @Override public kotlin.Unit invoke(Boolean success) {
+                    if (Boolean.TRUE.equals(success)) {
+                        updatePushDistributorStatus();
+                        registerForUnifiedPush();
+                    } else {
+                        Toast.makeText(SettingsActivity.this,
+                            "No push service was selected", Toast.LENGTH_LONG).show();
+                    }
+                    return kotlin.Unit.INSTANCE;
+                }
+            });
     }
 
     private void enablePushNotifications() {
@@ -263,19 +267,22 @@ public class SettingsActivity extends Activity {
             return;
         }
 
-        UnifiedPush.tryUseCurrentOrDefaultDistributor(this, success -> {
-            if (success) {
-                updatePushDistributorStatus();
-                registerForUnifiedPush();
-            } else {
-                new AlertDialog.Builder(this)
-                    .setTitle("No push service available")
-                    .setMessage("Install a UnifiedPush distributor such as Sunup, then try again.")
-                    .setPositiveButton("OK", null)
-                    .show();
-            }
-            return null;
-        });
+        UnifiedPush.tryUseCurrentOrDefaultDistributor(this,
+            new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
+                @Override public kotlin.Unit invoke(Boolean success) {
+                    if (Boolean.TRUE.equals(success)) {
+                        updatePushDistributorStatus();
+                        registerForUnifiedPush();
+                    } else {
+                        new AlertDialog.Builder(SettingsActivity.this)
+                            .setTitle("No push service available")
+                            .setMessage("Install a UnifiedPush distributor such as Sunup, then try again.")
+                            .setPositiveButton("OK", null)
+                            .show();
+                    }
+                    return kotlin.Unit.INSTANCE;
+                }
+            });
     }
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
