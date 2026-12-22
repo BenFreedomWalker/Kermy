@@ -63,7 +63,9 @@ public class KermyPushService extends PushService {
         android.content.SharedPreferences.Editor edit = getSharedPreferences("kermy_push", MODE_PRIVATE)
             .edit()
             .putString("endpoint", endpoint.getUrl())
-            .putBoolean("temporary", endpoint.getTemporary());
+            .putBoolean("temporary", endpoint.getTemporary())
+            .putBoolean("registered", true)
+            .remove("registration_error");
         PublicKeySet keys = endpoint.getPubKeySet();
         if (keys != null) {
             edit.putString("public_key", keys.getPubKey());
