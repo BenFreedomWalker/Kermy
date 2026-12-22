@@ -137,7 +137,7 @@ all:
 	mkdir -p $(OUT)
 	$(TOOLS)/aapt2 compile --dir app/src/main/res -o $(OUT)/resources.zip
 	$(TOOLS)/aapt2 link -o $(OUT)/base.apk -I $(ANDROID_JAR) --manifest app/src/main/AndroidManifest.xml --min-sdk-version 24 --target-sdk-version 35 -R $(OUT)/resources.zip
-	(cd $(OUT) && zip -q -u base.apk classes.dex)
+	(cd $(OUT) && zip -q -u base.apk classes*.dex)
 	$(TOOLS)/zipalign -f 4 $(OUT)/base.apk $(APK)
 	$(TOOLS)/apksigner sign --ks $(DEBUG_KEYSTORE) --ks-pass pass:android --key-pass pass:android $(APK)
 	$(TOOLS)/apksigner verify $(APK)
