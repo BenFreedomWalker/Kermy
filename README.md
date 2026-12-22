@@ -57,14 +57,10 @@ The generated APK will be available in the project's build output directory.
 
 ## Support development
 
-If ScreenShutter is useful to you and you'd like to support its development, you can send a tip through Keeper using the GRAM address below:
+You can support me through Keeper using the GRAM address below:
 
 ```text
 UQBYSIOzAMkxo1ZWbsFbg7-1vZd2cZbXsEQqYJ
 ```
 
 Thank you for supporting independent software development.
-
-## License
-
-ScreenShutter is free and open-source software licensed under the [GNU General Public License v3.0](LICENSE).
