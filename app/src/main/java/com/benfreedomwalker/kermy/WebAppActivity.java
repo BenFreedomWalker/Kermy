@@ -312,6 +312,7 @@ public class WebAppActivity extends Activity {
 
     private WebView createTabView() {
             final WebView target = new WebView(this);
+            target.addJavascriptInterface(new PageClipboardBridge(), "KermyPageClipboard");
             if (sandboxed) {
                 try {
                     WebViewCompat.setProfile(target, sandboxProfile);
@@ -991,11 +992,29 @@ public class WebAppActivity extends Activity {
 
     private void copyWholePage() {
         if (web == null) return;
-        web.addJavascriptInterface(new PageClipboardBridge(), "KermyPageClipboard");
-        String script = "(function(){var text=document.body?document.body.innerText:document.documentElement.innerText;" +
-            "KermyPageClipboard.copyPage(text||'');})()";
-        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
-        else web.loadUrl("javascript:" + script);
+        String script = "(function(){var root=document.body||document.documentElement;" +
+            "return root?(root.innerText||root.textContent||''):'';})()";
+        if (Build.VERSION.SDK_INT >= 19) {
+            web.evaluateJavascript(script, new ValueCallback<String>() {
+                @Override public void onReceiveValue(String result) {
+                    String value = "";
+                    try {
+                        if (result != null && !result.equals("null")) value = new JSONArray("[" + result + "]").getString(0);
+                    } catch (Exception ignored) {}
+                    android.content.ClipboardManager clipboard =
+                        (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Web page", value));
+                        Toast.makeText(WebAppActivity.this,
+                            value.trim().isEmpty() ? "No page text found" : "Page text copied",
+                            Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+        } else {
+            web.loadUrl("javascript:(function(){var root=document.body||document.documentElement;" +
+                "KermyPageClipboard.copyPage(root?(root.innerText||root.textContent||''):'');})()");
+        }
     }
 
     private void pasteClipboard() {
