@@ -329,6 +329,10 @@ public class WebAppActivity extends Activity {
             target.getSettings().setJavaScriptEnabled(true);
             if (!sandboxed || sandboxDownloads) target.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
             target.addJavascriptInterface(new WebNotificationBridge(), "KermyNotifications");
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(target, telegramPushCompatibilityScript(),
+                    java.util.Collections.singleton("https://web.telegram.org/*"));
+            }
             activeCookieManager.setAcceptCookie(true);
             activeCookieManager.setAcceptThirdPartyCookies(target, true);
             if (sandboxed) {
@@ -681,6 +685,38 @@ public class WebAppActivity extends Activity {
         else web.loadUrl("javascript:" + script);
     }
 
+    private String telegramPushCompatibilityScript() {
+        return "(function(){try{" +
+            "if(location.origin!=='https://web.telegram.org'||window.__kermyTelegramPushShim)return;" +
+            "window.__kermyTelegramPushShim=true;" +
+            "var callbacks={},nativeApi=window.KermyNotifications;" +
+            "window.__kermyNotificationCallbacks=callbacks;" +
+            "function NativeNotification(title,options){options=options||{};if(nativeApi)nativeApi.show(String(title||''),String(options.body||''),String(options.tag||''));}" +
+            "NativeNotification.permission=nativeApi?nativeApi.permission():'denied';" +
+            "NativeNotification.requestPermission=function(callback){return new Promise(function(resolve){" +
+            "var id=String(Date.now())+String(Math.random());callbacks[id]=function(value){NativeNotification.permission=value;" +
+            "if(typeof callback==='function')callback(value);resolve(value);};" +
+            "if(nativeApi)nativeApi.requestPermission(id);else callbacks[id]('denied');});};" +
+            "NativeNotification.prototype.close=function(){};" +
+            "try{Object.defineProperty(window,'Notification',{value:NativeNotification,writable:true,configurable:true});}catch(e){window.Notification=NativeNotification;}" +
+            "if(!('PushManager' in window))window.PushManager=function(){};" +
+            "function makeSubscription(){return new Promise(function(resolve,reject){" +
+            "var raw=nativeApi?nativeApi.pushSubscription():'';if(!raw){reject(new Error('UnifiedPush endpoint is not registered'));return;}" +
+            "var data;try{data=JSON.parse(raw);}catch(e){reject(e);return;}" +
+            "if(!data.endpoint||!data.keys||!data.keys.p256dh||!data.keys.auth){reject(new Error('Invalid UnifiedPush endpoint'));return;}" +
+            "var sub={endpoint:data.endpoint,expirationTime:null,options:{applicationServerKey:null,userVisibleOnly:true}," +
+            "toJSON:function(){return {endpoint:data.endpoint,expirationTime:null,keys:data.keys};}," +
+            "getKey:function(name){var value=data.keys[name==='p256dh'?'p256dh':'auth'];var bin=atob(value.replace(/-/g,'+').replace(/_/g,'/'));var out=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out.buffer;}," +
+            "unsubscribe:function(){return Promise.resolve(true);}};resolve(sub);});}" +
+            "var registration={scope:'https://web.telegram.org/',active:{state:'activated',scriptURL:'https://web.telegram.org/sw.js'}," +
+            "pushManager:{getSubscription:makeSubscription,subscribe:makeSubscription}};" +
+            "var sw={ready:Promise.resolve(registration),register:function(){return Promise.resolve(registration);}," +
+            "getRegistration:function(){return Promise.resolve(registration);},getRegistrations:function(){return Promise.resolve([registration]);}," +
+            "controller:null,addEventListener:function(){},removeEventListener:function(){}};" +
+            "try{Object.defineProperty(navigator,'serviceWorker',{value:sw,writable:false,configurable:true});}catch(e){navigator.serviceWorker=sw;}" +
+            "}catch(e){}})();";
+    }
+
     private void installNotificationBridge(WebView target) {
         String script = "(function(){try{if(window.__kermyNotificationBridge)return;" +
             "window.__kermyNotificationBridge=true;" +
@@ -723,6 +759,25 @@ public class WebAppActivity extends Activity {
     private final class WebNotificationBridge {
         @JavascriptInterface public String permission() {
             return notificationsAllowed() ? "granted" : "denied";
+        }
+
+        @JavascriptInterface public String pushSubscription() {
+            android.content.SharedPreferences push = getSharedPreferences("kermy_push", MODE_PRIVATE);
+            String endpoint = push.getString("endpoint", "");
+            String publicKey = push.getString("public_key", "");
+            String auth = push.getString("auth_secret", "");
+            if (endpoint.isEmpty() || publicKey.isEmpty() || auth.isEmpty()) return "";
+            try {
+                JSONObject result = new JSONObject();
+                result.put("endpoint", endpoint);
+                JSONObject keys = new JSONObject();
+                keys.put("p256dh", publicKey);
+                keys.put("auth", auth);
+                result.put("keys", keys);
+                return result.toString();
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         @JavascriptInterface public void requestPermission(final String callback) {
