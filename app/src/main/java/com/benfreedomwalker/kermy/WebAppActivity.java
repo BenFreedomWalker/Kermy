@@ -414,7 +414,15 @@ public class WebAppActivity extends Activity {
                 @Override public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
                     if (web == target && addressBar != null && !addressBar.hasFocus()) addressBar.setText(url);
-                    if (web == target) { applyDarkReader(); installDownloadHooks(); }
+                    if (web == target) {
+                        applyDarkReader();
+                        installDownloadHooks();
+                        String focusScript = "(function(){if(window.__kermyFocusHook)return;window.__kermyFocusHook=true;" +
+                            "document.addEventListener('focusin',function(e){window.__kermyLastFocused=e.target;},true);" +
+                            "document.addEventListener('focusout',function(e){window.__kermyLastFocused=e.target;},true);})();";
+                        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(focusScript, null);
+                        else web.loadUrl("javascript:" + focusScript);
+                    }
                     if (web == target) scheduleAddressBarHide();
                 }
             });
@@ -1001,6 +1009,7 @@ public class WebAppActivity extends Activity {
         CharSequence copied = clipboard.getPrimaryClip().getItemAt(0).coerceToText(this);
         final String value = copied == null ? "" : copied.toString();
         String script = "(function(t){var e=document.activeElement;" +
+            "if(!e||e===document.body||e===document.documentElement)e=window.__kermyLastFocused||e;" +
             "if(e&&(e.tagName==='INPUT'||e.tagName==='TEXTAREA')){" +
             "var s=e.selectionStart==null?e.value.length:e.selectionStart;" +
             "var z=e.selectionEnd==null?s:e.selectionEnd;" +
