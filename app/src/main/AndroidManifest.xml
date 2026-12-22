@@ -14,6 +14,11 @@
         android:label="Kermy"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
+        <service android:name=".KermyPushService" android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity
             android:name=".WebAppActivity"
