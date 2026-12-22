@@ -963,6 +963,59 @@ public class WebAppActivity extends Activity {
         web.loadUrl(destination);
     }
 
+    private class PageClipboardBridge {
+        @JavascriptInterface
+        public void copyPage(String text) {
+            final String value = text == null ? "" : text;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    android.content.ClipboardManager clipboard =
+                        (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Web page", value));
+                        Toast.makeText(WebAppActivity.this, "Page copied", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+        }
+    }
+
+    private void copyWholePage() {
+        if (web == null) return;
+        web.addJavascriptInterface(new PageClipboardBridge(), "KermyPageClipboard");
+        String script = "(function(){var text=document.body?document.body.innerText:document.documentElement.innerText;" +
+            "KermyPageClipboard.copyPage(text||'');})()";
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+        else web.loadUrl("javascript:" + script);
+    }
+
+    private void pasteClipboard() {
+        if (web == null) return;
+        android.content.ClipboardManager clipboard =
+            (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null || !clipboard.hasPrimaryClip() || clipboard.getPrimaryClip() == null ||
+            clipboard.getPrimaryClip().getItemCount() == 0) {
+            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CharSequence copied = clipboard.getPrimaryClip().getItemAt(0).coerceToText(this);
+        final String value = copied == null ? "" : copied.toString();
+        String script = "(function(t){var e=document.activeElement;" +
+            "if(e&&(e.tagName==='INPUT'||e.tagName==='TEXTAREA')){" +
+            "var s=e.selectionStart==null?e.value.length:e.selectionStart;" +
+            "var z=e.selectionEnd==null?s:e.selectionEnd;" +
+            "if(e.setRangeText)e.setRangeText(t,s,z,'end');" +
+            "else{e.value=e.value.slice(0,s)+t+e.value.slice(z);}" +
+            "e.dispatchEvent(new Event('input',{bubbles:true}));" +
+            "}else if(e&&e.isContentEditable){" +
+            "document.execCommand('insertText',false,t);" +
+            "}else{document.execCommand('insertText',false,t);}" +
+            "})( " + JSONObject.quote(value) + " )";
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+        else web.loadUrl("javascript:" + script);
+        Toast.makeText(this, "Clipboard pasted", Toast.LENGTH_SHORT).show();
+    }
+
     private void showDrawer() {
         if (drawer != null && drawer.isShowing()) { drawer.dismiss(); return; }
         LinearLayout panel = new LinearLayout(this);
@@ -1001,6 +1054,24 @@ public class WebAppActivity extends Activity {
             @Override public void onClick(View v) { if (drawer != null) drawer.dismiss(); web.reload(); }
         });
         panel.addView(reload);
+
+        TextView copyPage = menuItem("Copy whole page");
+        copyPage.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (drawer != null) drawer.dismiss();
+                copyWholePage();
+            }
+        });
+        panel.addView(copyPage);
+
+        TextView paste = menuItem("Paste clipboard");
+        paste.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (drawer != null) drawer.dismiss();
+                pasteClipboard();
+            }
+        });
+        panel.addView(paste);
 
         TextView engine = menuItem("Search engine: " + searchEngine);
         engine.setOnClickListener(new View.OnClickListener() {
