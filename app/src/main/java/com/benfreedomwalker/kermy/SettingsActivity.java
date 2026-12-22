@@ -35,6 +35,7 @@ import org.json.JSONObject;
 public class SettingsActivity extends Activity {
     private static final int EXPORT_APPS = 7101;
     private TextView defaultBrowserAction;
+    private TextView pushDistributorStatus;
     private static final int IMPORT_APPS = 7102;
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -204,37 +205,72 @@ public class SettingsActivity extends Activity {
         }, "Kermy-Favicon-Download").start();
     }
 
-    private void enablePushNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 7110);
-            Toast.makeText(this, "Allow notifications, then tap Enable push notifications again.", Toast.LENGTH_LONG).show();
-            return;
+    private String pushDistributorName(String packageName) {
+        if (packageName == null || packageName.isEmpty()) return "Not selected";
+        try {
+            android.content.pm.ApplicationInfo info =
+                getPackageManager().getApplicationInfo(packageName, 0);
+            return getPackageManager().getApplicationLabel(info).toString();
+        } catch (Exception e) {
+            return packageName;
         }
+    }
+
+    private void updatePushDistributorStatus() {
+        if (pushDistributorStatus == null) return;
+        pushDistributorStatus.setText(pushDistributorName(
+            UnifiedPush.getSavedDistributor(this)));
+    }
+
+    private void choosePushDistributor() {
         final java.util.List<String> distributors = UnifiedPush.getDistributors(this);
         if (distributors == null || distributors.isEmpty()) {
             new AlertDialog.Builder(this)
-                .setTitle("No push distributor found")
-                .setMessage("Install and open Sunup (or another UnifiedPush distributor), then return here.")
+                .setTitle("No push service available")
+                .setMessage("Install Sunup, then return here to select it.")
                 .setPositiveButton("OK", null)
                 .show();
             return;
         }
-        final String[] choices = distributors.toArray(new String[distributors.size()]);
+
+        final String[] packages = distributors.toArray(new String[distributors.size()]);
+        final String[] labels = new String[packages.length];
+        for (int i = 0; i < packages.length; i++) {
+            labels[i] = pushDistributorName(packages[i]);
+        }
+
         new AlertDialog.Builder(this)
-            .setTitle("Choose push distributor")
-            .setItems(choices, new android.content.DialogInterface.OnClickListener() {
+            .setTitle("Choose push service")
+            .setItems(labels, new android.content.DialogInterface.OnClickListener() {
                 @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                    try {
-                        UnifiedPush.saveDistributor(SettingsActivity.this, choices[which]);
-                        UnifiedPush.register(SettingsActivity.this, ConstantsKt.INSTANCE_DEFAULT, "Kermy", null);
-                        prefs().edit().putBoolean("push_enabled", true).apply();
-                        Toast.makeText(SettingsActivity.this, "Push registration requested", Toast.LENGTH_LONG).show();
-                    } catch (Exception e) {
-                        Toast.makeText(SettingsActivity.this, "Push setup failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
+                    UnifiedPush.saveDistributor(SettingsActivity.this, packages[which]);
+                    updatePushDistributorStatus();
+                    Toast.makeText(SettingsActivity.this,
+                        labels[which] + " selected", Toast.LENGTH_SHORT).show();
                 }
             }).show();
+    }
+
+    private void enablePushNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 7110);
+            return;
+        }
+
+        String distributor = UnifiedPush.getSavedDistributor(this);
+        if (distributor == null || distributor.isEmpty()) {
+            choosePushDistributor();
+            return;
+        }
+
+        try {
+            UnifiedPush.register(this, ConstantsKt.INSTANCE_DEFAULT, "Kermy", null);
+            prefs().edit().putBoolean("push_enabled", true).apply();
+            Toast.makeText(this, "Push registration requested", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Push setup failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
@@ -311,20 +347,35 @@ public class SettingsActivity extends Activity {
         pushCardLp.topMargin = dp(10);
         TextView pushTitle = text("Website notifications", 16, fg);
         pushCard.addView(pushTitle);
-        TextView pushInfo = text("Receive website push notifications through a local UnifiedPush distributor. No Kermy server is used.", 12, Color.GRAY);
-        LinearLayout.LayoutParams pushInfoLp = new LinearLayout.LayoutParams(-1, -2);
-        pushInfoLp.topMargin = dp(4);
-        pushCard.addView(pushInfo, pushInfoLp);
+        LinearLayout distributorRow = new LinearLayout(this);
+        distributorRow.setGravity(Gravity.CENTER_VERTICAL);
+        distributorRow.setPadding(0, dp(12), 0, dp(4));
+        TextView distributorLabel = text("Push service", 14, fg);
+        distributorRow.addView(distributorLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        pushDistributorStatus = text("Not selected", 14, Color.GRAY);
+        distributorRow.addView(pushDistributorStatus);
+        pushCard.addView(distributorRow);
+        TextView chooseDistributor = text("Choose push service", 15, fg);
+        chooseDistributor.setGravity(Gravity.CENTER);
+        chooseDistributor.setPadding(dp(12), dp(12), dp(12), dp(12));
+        chooseDistributor.setBackground(shape(dark ? Color.rgb(55,55,55) : Color.rgb(238,238,238), 12));
+        LinearLayout.LayoutParams chooseLp = new LinearLayout.LayoutParams(-1, -2);
+        chooseLp.topMargin = dp(8);
+        pushCard.addView(chooseDistributor, chooseLp);
+        chooseDistributor.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { choosePushDistributor(); }
+        });
         TextView pushAction = text("Enable push notifications", 15, fg);
         pushAction.setGravity(Gravity.CENTER);
         pushAction.setPadding(dp(12), dp(12), dp(12), dp(12));
         pushAction.setBackground(shape(dark ? Color.rgb(55,55,55) : Color.rgb(238,238,238), 12));
         LinearLayout.LayoutParams pushActionLp = new LinearLayout.LayoutParams(-1, -2);
-        pushActionLp.topMargin = dp(12);
+        pushActionLp.topMargin = dp(8);
         pushCard.addView(pushAction, pushActionLp);
         pushAction.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { enablePushNotifications(); }
         });
+        updatePushDistributorStatus();
         root.addView(pushCard);
 
         LinearLayout engineCard = new LinearLayout(this);
