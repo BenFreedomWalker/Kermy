@@ -16,6 +16,7 @@ UNIFIEDPUSH_VERSION := 3.3.6
 KOTLIN_VERSION := 2.2.10
 TINK_VERSION := 1.24.0
 PROTOBUF_VERSION := 4.33.6
+R8_VERSION := 8.10.21
 PROXY ?=
 CURL_PROXY = $(if $(strip $(PROXY)),--proxy "$(PROXY)",)
 DEPS := deps
@@ -30,6 +31,7 @@ KOTLIN_JAR := $(DEPS)/kotlin-stdlib-$(KOTLIN_VERSION).jar
 KOTLIN_ANNOTATIONS_JAR := $(DEPS)/kotlin-annotations.jar
 TINK_JAR := $(DEPS)/tink-android-$(TINK_VERSION).jar
 PROTOBUF_JAR := $(DEPS)/protobuf-java-$(PROTOBUF_VERSION).jar
+R8_JAR := $(DEPS)/r8-$(R8_VERSION).jar
 JAVA_CP := $(WEBKIT_JAR):$(ANNOTATION_JAR):$(CORE_JAR):$(UNIFIEDPUSH_JAR):$(KOTLIN_JAR):$(KOTLIN_ANNOTATIONS_JAR):$(TINK_JAR):$(PROTOBUF_JAR)
 DEX_JARS := $(WEBKIT_JAR) $(ANNOTATION_JAR) $(CORE_JAR) $(UNIFIEDPUSH_JAR) $(KOTLIN_JAR) $(TINK_JAR) $(PROTOBUF_JAR)
 
@@ -119,9 +121,15 @@ all:
 		echo "Save JAR as:  $(PROTOBUF_JAR)"
 		curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/$(PROTOBUF_VERSION)/protobuf-java-$(PROTOBUF_VERSION).jar" -o "$(PROTOBUF_JAR)" || { echo "Download failed. Place the JAR at $(PROTOBUF_JAR) and run make again."; exit 1; }
 	fi
+	if [ ! -f "$(R8_JAR)" ]; then
+		echo
+		echo "=== Android D8 $(R8_VERSION) ==="
+		echo "Download URL: https://storage.googleapis.com/r8-releases/raw/$(R8_VERSION)/r8.jar"
+		curl $(CURL_PROXY) -fL "https://storage.googleapis.com/r8-releases/raw/$(R8_VERSION)/r8.jar" -o "$(R8_JAR)" || { echo "Download failed. Place the R8 JAR at $(R8_JAR) and run make again."; exit 1; }
+	fi
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -classpath "$(JAVA_CP)" -d $(OUT)/classes $(SRC)
 	jar cf $(OUT)/classes.jar -C $(OUT)/classes .
-	$(TOOLS)/d8 --min-api 24 --lib $(ANDROID_JAR) --classpath $(WEBKIT_JAR) --classpath $(ANNOTATION_JAR) --classpath $(CORE_JAR) --classpath $(UNIFIEDPUSH_JAR) --classpath $(KOTLIN_JAR) --classpath $(KOTLIN_ANNOTATIONS_JAR) --classpath $(TINK_JAR) --classpath $(PROTOBUF_JAR) --output $(OUT) $(OUT)/classes.jar $(DEX_JARS)
+	java -cp "$(R8_JAR)" com.android.tools.r8.D8 --min-api 24 --lib $(ANDROID_JAR) --classpath $(WEBKIT_JAR) --classpath $(ANNOTATION_JAR) --classpath $(CORE_JAR) --classpath $(UNIFIEDPUSH_JAR) --classpath $(KOTLIN_JAR) --classpath $(KOTLIN_ANNOTATIONS_JAR) --classpath $(TINK_JAR) --classpath $(PROTOBUF_JAR) --output $(OUT) $(OUT)/classes.jar $(DEX_JARS)
 	mkdir -p $(HOME)/.android
 	if [ ! -f "$(DEBUG_KEYSTORE)" ]; then
 		keytool -genkeypair -v -keystore "$(DEBUG_KEYSTORE)" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
