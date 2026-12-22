@@ -223,7 +223,7 @@ public class SettingsActivity extends Activity {
         new Thread(new Runnable() {
             @Override public void run() {
                 final String name = pushDistributorName(
-                    UnifiedPush.getAckDistributor(SettingsActivity.this));
+                    UnifiedPush.getSavedDistributor(SettingsActivity.this));
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (pushDistributorStatus != null) {
@@ -245,19 +245,32 @@ public class SettingsActivity extends Activity {
     }
 
     private void choosePushDistributor() {
-        UnifiedPush.tryPickDistributor(this,
-            new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
-                @Override public kotlin.Unit invoke(Boolean success) {
-                    if (Boolean.TRUE.equals(success)) {
-                        updatePushDistributorStatus();
-                        registerForUnifiedPush();
-                    } else {
-                        Toast.makeText(SettingsActivity.this,
-                            "No push service was selected", Toast.LENGTH_LONG).show();
-                    }
-                    return kotlin.Unit.INSTANCE;
+        final java.util.List<String> distributors = UnifiedPush.getDistributors(this);
+        if (distributors == null || distributors.isEmpty()) {
+            new AlertDialog.Builder(this)
+                .setTitle("No push service available")
+                .setMessage("Install Sunup, then return here to select it.")
+                .setPositiveButton("OK", null)
+                .show();
+            return;
+        }
+
+        final String[] packages = distributors.toArray(new String[distributors.size()]);
+        final String[] labels = new String[packages.length];
+        for (int i = 0; i < packages.length; i++) {
+            labels[i] = pushDistributorName(packages[i]);
+        }
+
+        new AlertDialog.Builder(this)
+            .setTitle("Choose push service")
+            .setItems(labels, new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                    UnifiedPush.saveDistributor(SettingsActivity.this, packages[which]);
+                    updatePushDistributorStatus();
+                    Toast.makeText(SettingsActivity.this,
+                        labels[which] + " selected", Toast.LENGTH_SHORT).show();
                 }
-            });
+            }).show();
     }
 
     private void enablePushNotifications() {
@@ -267,22 +280,19 @@ public class SettingsActivity extends Activity {
             return;
         }
 
-        UnifiedPush.tryUseCurrentOrDefaultDistributor(this,
-            new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
-                @Override public kotlin.Unit invoke(Boolean success) {
-                    if (Boolean.TRUE.equals(success)) {
-                        updatePushDistributorStatus();
-                        registerForUnifiedPush();
-                    } else {
-                        new AlertDialog.Builder(SettingsActivity.this)
-                            .setTitle("No push service available")
-                            .setMessage("Install a UnifiedPush distributor such as Sunup, then try again.")
-                            .setPositiveButton("OK", null)
-                            .show();
-                    }
-                    return kotlin.Unit.INSTANCE;
-                }
-            });
+        String distributor = UnifiedPush.getSavedDistributor(this);
+        if (distributor == null || distributor.isEmpty()) {
+            choosePushDistributor();
+            return;
+        }
+
+        try {
+            UnifiedPush.register(this, ConstantsKt.INSTANCE_DEFAULT, "Kermy", null);
+            prefs().edit().putBoolean("push_enabled", true).apply();
+            Toast.makeText(this, "Push registration requested", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Push setup failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
