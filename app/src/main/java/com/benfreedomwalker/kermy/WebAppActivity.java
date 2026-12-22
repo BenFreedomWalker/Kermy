@@ -426,9 +426,7 @@ public class WebAppActivity extends Activity {
                     if (web == target) {
                         applyDarkReader();
                         installDownloadHooks();
-                        if (url != null && "web.telegram.org".equalsIgnoreCase(Uri.parse(url).getHost())) {
-                            installNotificationBridge(target);
-                        }
+                        installNotificationBridge(target);
                         String focusScript = "(function(){if(window.__kermyFocusHook)return;window.__kermyFocusHook=true;" +
                             "document.addEventListener('focusin',function(e){window.__kermyLastFocused=e.target;},true);" +
                             "document.addEventListener('focusout',function(e){window.__kermyLastFocused=e.target;},true);})();";
