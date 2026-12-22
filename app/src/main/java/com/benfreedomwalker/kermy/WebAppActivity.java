@@ -992,29 +992,14 @@ public class WebAppActivity extends Activity {
 
     private void copyWholePage() {
         if (web == null) return;
+        // The bridge is registered when the WebView is created, before page scripts run.
+        // Read rendered page text directly; no text selection is required.
         String script = "(function(){var root=document.body||document.documentElement;" +
-            "return root?(root.innerText||root.textContent||''):'';})()";
-        if (Build.VERSION.SDK_INT >= 19) {
-            web.evaluateJavascript(script, new ValueCallback<String>() {
-                @Override public void onReceiveValue(String result) {
-                    String value = "";
-                    try {
-                        if (result != null && !result.equals("null")) value = new JSONArray("[" + result + "]").getString(0);
-                    } catch (Exception ignored) {}
-                    android.content.ClipboardManager clipboard =
-                        (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (clipboard != null) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Web page", value));
-                        Toast.makeText(WebAppActivity.this,
-                            value.trim().isEmpty() ? "No page text found" : "Page text copied",
-                            Toast.LENGTH_SHORT).show();
-                    }
-                }
-            });
-        } else {
-            web.loadUrl("javascript:(function(){var root=document.body||document.documentElement;" +
-                "KermyPageClipboard.copyPage(root?(root.innerText||root.textContent||''):'');})()");
-        }
+            "var text=root?(root.innerText||root.textContent||''):'';" +
+            "if(window.KermyPageClipboard)window.KermyPageClipboard.copyPage(text);" +
+            "else if(window.console)console.log('Kermy: clipboard bridge unavailable');})()";
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+        else web.loadUrl("javascript:" + script);
     }
 
     private void pasteClipboard() {
