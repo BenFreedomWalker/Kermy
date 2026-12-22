@@ -219,8 +219,20 @@ public class SettingsActivity extends Activity {
 
     private void updatePushDistributorStatus() {
         if (pushDistributorStatus == null) return;
-        pushDistributorStatus.setText(pushDistributorName(
-            UnifiedPush.getSavedDistributor(this)));
+        pushDistributorStatus.setText("Checking…");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String name = pushDistributorName(
+                    UnifiedPush.getSavedDistributor(SettingsActivity.this));
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (pushDistributorStatus != null) {
+                            pushDistributorStatus.setText(name);
+                        }
+                    }
+                });
+            }
+        }, "Kermy-Push-Status").start();
     }
 
     private void choosePushDistributor() {
