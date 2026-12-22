@@ -12,6 +12,10 @@ RES := $(shell find app/src/main/res -type f)
 WEBKIT_VERSION := 1.9.0
 ANNOTATION_VERSION := 1.7.0
 CORE_VERSION := 1.1.0
+UNIFIEDPUSH_VERSION := 3.3.6
+KOTLIN_VERSION := 2.2.10
+TINK_VERSION := 1.24.0
+PROTOBUF_VERSION := 4.33.6
 PROXY ?=
 CURL_PROXY = $(if $(strip $(PROXY)),--proxy "$(PROXY)",)
 DEPS := $(OUT)/deps
@@ -20,7 +24,14 @@ ANNOTATION_JAR := $(DEPS)/annotation.jar
 WEBKIT_JAR := $(DEPS)/webkit.jar
 CORE_AAR := $(DEPS)/core-$(CORE_VERSION).aar
 CORE_JAR := $(DEPS)/core.jar
-JAVA_CP := $(WEBKIT_JAR):$(ANNOTATION_JAR):$(CORE_JAR)
+UNIFIEDPUSH_AAR := $(DEPS)/connector-$(UNIFIEDPUSH_VERSION).aar
+UNIFIEDPUSH_JAR := $(DEPS)/unifiedpush-connector.jar
+KOTLIN_JAR := $(DEPS)/kotlin-stdlib-$(KOTLIN_VERSION).jar
+KOTLIN_ANNOTATIONS_JAR := $(DEPS)/kotlin-annotations.jar
+TINK_JAR := $(DEPS)/tink-android-$(TINK_VERSION).jar
+PROTOBUF_JAR := $(DEPS)/protobuf-java-$(PROTOBUF_VERSION).jar
+JAVA_CP := $(WEBKIT_JAR):$(ANNOTATION_JAR):$(CORE_JAR):$(UNIFIEDPUSH_JAR):$(KOTLIN_JAR):$(KOTLIN_ANNOTATIONS_JAR):$(TINK_JAR):$(PROTOBUF_JAR)
+DEX_JARS := $(WEBKIT_JAR) $(ANNOTATION_JAR) $(CORE_JAR) $(UNIFIEDPUSH_JAR) $(KOTLIN_JAR) $(TINK_JAR) $(PROTOBUF_JAR)
 
 .PHONY: all clean install
 .ONESHELL:
@@ -59,16 +70,38 @@ all:
 		fi
 		unzip -p "$(CORE_AAR)" classes.jar > "$(CORE_JAR)"
 	fi
+	if [ ! -f "$(UNIFIEDPUSH_JAR)" ]; then
+		echo "=== UnifiedPush Android Connector $(UNIFIEDPUSH_VERSION) ==="
+		if [ ! -f "$(UNIFIEDPUSH_AAR)" ]; then
+			curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/org/unifiedpush/android/connector/$(UNIFIEDPUSH_VERSION)/connector-$(UNIFIEDPUSH_VERSION).aar" -o "$(UNIFIEDPUSH_AAR)"
+		fi
+		unzip -p "$(UNIFIEDPUSH_AAR)" classes.jar > "$(UNIFIEDPUSH_JAR)"
+	fi
+	if [ ! -f "$(KOTLIN_JAR)" ]; then
+		echo "=== Kotlin Standard Library $(KOTLIN_VERSION) ==="
+		curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/$(KOTLIN_VERSION)/kotlin-stdlib-$(KOTLIN_VERSION).jar" -o "$(KOTLIN_JAR)"
+	fi
+	if [ ! -f "$(KOTLIN_ANNOTATIONS_JAR)" ]; then
+		curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.jar" -o "$(KOTLIN_ANNOTATIONS_JAR)"
+	fi
+	if [ ! -f "$(TINK_JAR)" ]; then
+		echo "=== Google Tink Android $(TINK_VERSION) ==="
+		curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink-android/$(TINK_VERSION)/tink-android-$(TINK_VERSION).jar" -o "$(TINK_JAR)"
+	fi
+	if [ ! -f "$(PROTOBUF_JAR)" ]; then
+		echo "=== Protocol Buffers $(PROTOBUF_VERSION) ==="
+		curl $(CURL_PROXY) -fL "https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/$(PROTOBUF_VERSION)/protobuf-java-$(PROTOBUF_VERSION).jar" -o "$(PROTOBUF_JAR)"
+	fi
 	javac -source 8 -target 8 -encoding UTF-8 -bootclasspath $(ANDROID_JAR) -classpath "$(JAVA_CP)" -d $(OUT)/classes $(SRC)
 	jar cf $(OUT)/classes.jar -C $(OUT)/classes .
-	$(TOOLS)/d8 --min-api 23 --lib $(ANDROID_JAR) --classpath $(WEBKIT_JAR) --classpath $(ANNOTATION_JAR) --classpath $(CORE_JAR) --output $(OUT) $(OUT)/classes.jar $(WEBKIT_JAR) $(ANNOTATION_JAR) $(CORE_JAR)
+	$(TOOLS)/d8 --min-api 24 --lib $(ANDROID_JAR) --classpath $(WEBKIT_JAR) --classpath $(ANNOTATION_JAR) --classpath $(CORE_JAR) --classpath $(UNIFIEDPUSH_JAR) --classpath $(KOTLIN_JAR) --classpath $(KOTLIN_ANNOTATIONS_JAR) --classpath $(TINK_JAR) --classpath $(PROTOBUF_JAR) --output $(OUT) $(OUT)/classes.jar $(DEX_JARS)
 	mkdir -p $(HOME)/.android
 	if [ ! -f "$(DEBUG_KEYSTORE)" ]; then
 		keytool -genkeypair -v -keystore "$(DEBUG_KEYSTORE)" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 	fi
 	mkdir -p $(OUT)
 	$(TOOLS)/aapt2 compile --dir app/src/main/res -o $(OUT)/resources.zip
-	$(TOOLS)/aapt2 link -o $(OUT)/base.apk -I $(ANDROID_JAR) --manifest app/src/main/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 35 -R $(OUT)/resources.zip
+	$(TOOLS)/aapt2 link -o $(OUT)/base.apk -I $(ANDROID_JAR) --manifest app/src/main/AndroidManifest.xml --min-sdk-version 24 --target-sdk-version 35 -R $(OUT)/resources.zip
 	(cd $(OUT) && zip -q -u base.apk classes.dex)
 	$(TOOLS)/zipalign -f 4 $(OUT)/base.apk $(APK)
 	$(TOOLS)/apksigner sign --ks $(DEBUG_KEYSTORE) --ks-pass pass:android --key-pass pass:android $(APK)
