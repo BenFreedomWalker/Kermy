@@ -699,6 +699,7 @@ public class WebAppActivity extends Activity {
             "if(nativeApi)nativeApi.requestPermission(id);else callbacks[id]('denied');});};" +
             "NativeNotification.prototype.close=function(){};" +
             "try{Object.defineProperty(window,'Notification',{value:NativeNotification,writable:true,configurable:true});}catch(e){window.Notification=NativeNotification;}" +
+            "if(!('serviceWorker' in navigator))return;" +
             "if(!('PushManager' in window))window.PushManager=function(){};" +
             "function makeSubscription(){return new Promise(function(resolve,reject){" +
             "var raw=nativeApi?nativeApi.pushSubscription():'';if(!raw){reject(new Error('UnifiedPush endpoint is not registered'));return;}" +
@@ -708,12 +709,9 @@ public class WebAppActivity extends Activity {
             "toJSON:function(){return {endpoint:data.endpoint,expirationTime:null,keys:data.keys};}," +
             "getKey:function(name){var value=data.keys[name==='p256dh'?'p256dh':'auth'];var bin=atob(value.replace(/-/g,'+').replace(/_/g,'/'));var out=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out.buffer;}," +
             "unsubscribe:function(){return Promise.resolve(true);}};resolve(sub);});}" +
-            "var registration={scope:'https://web.telegram.org/',active:{state:'activated',scriptURL:'https://web.telegram.org/sw.js'}," +
-            "pushManager:{getSubscription:makeSubscription,subscribe:makeSubscription}};" +
-            "var sw={ready:Promise.resolve(registration),register:function(){return Promise.resolve(registration);}," +
-            "getRegistration:function(){return Promise.resolve(registration);},getRegistrations:function(){return Promise.resolve([registration]);}," +
-            "controller:null,addEventListener:function(){},removeEventListener:function(){}};" +
-            "try{Object.defineProperty(navigator,'serviceWorker',{value:sw,writable:false,configurable:true});}catch(e){navigator.serviceWorker=sw;}" +
+            "var fakePushManager={getSubscription:makeSubscription,subscribe:makeSubscription};" +
+            "if(window.ServiceWorkerRegistration&&(!('pushManager' in ServiceWorkerRegistration.prototype))){" +
+            "try{Object.defineProperty(ServiceWorkerRegistration.prototype,'pushManager',{get:function(){return fakePushManager;},configurable:true});}catch(e){}}" +
             "}catch(e){}})();";
     }
 
