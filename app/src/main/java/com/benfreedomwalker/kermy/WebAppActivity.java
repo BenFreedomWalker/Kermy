@@ -103,6 +103,8 @@ public class WebAppActivity extends Activity {
     private String[] pendingWebPermissionNames;
     private android.webkit.GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
+    private String pendingNotificationPermissionCallback;
+    private static final int REQUEST_NOTIFICATION_PERMISSION = 8204;
 
     private void loadSandboxSettingsFromAppList() {
         String launchUrl = getIntent().getStringExtra("url");
@@ -326,6 +328,7 @@ public class WebAppActivity extends Activity {
             target.getSettings().setSupportMultipleWindows(true);
             target.getSettings().setJavaScriptEnabled(true);
             if (!sandboxed || sandboxDownloads) target.addJavascriptInterface(new DownloadBridge(), "KermyDownloads");
+            target.addJavascriptInterface(new WebNotificationBridge(), "KermyNotifications");
             activeCookieManager.setAcceptCookie(true);
             activeCookieManager.setAcceptThirdPartyCookies(target, true);
             if (sandboxed) {
@@ -419,6 +422,7 @@ public class WebAppActivity extends Activity {
                     if (web == target) {
                         applyDarkReader();
                         installDownloadHooks();
+                        installNotificationBridge(target);
                         String focusScript = "(function(){if(window.__kermyFocusHook)return;window.__kermyFocusHook=true;" +
                             "document.addEventListener('focusin',function(e){window.__kermyLastFocused=e.target;},true);" +
                             "document.addEventListener('focusout',function(e){window.__kermyLastFocused=e.target;},true);})();";
@@ -677,6 +681,107 @@ public class WebAppActivity extends Activity {
         else web.loadUrl("javascript:" + script);
     }
 
+    private void installNotificationBridge(WebView target) {
+        String script = "(function(){try{if(window.__kermyNotificationBridge)return;" +
+            "window.__kermyNotificationBridge=true;" +
+            "var callbacks={};window.__kermyNotificationCallbacks=callbacks;" +
+            "function NativeNotification(title,options){options=options||{};" +
+            "if(window.KermyNotifications)window.KermyNotifications.show(String(title||''),String(options.body||''),String(options.tag||''));}" +
+            "NativeNotification.permission=window.KermyNotifications?window.KermyNotifications.permission():'denied';" +
+            "NativeNotification.requestPermission=function(callback){return new Promise(function(resolve){" +
+            "var id=String(Date.now())+String(Math.random());callbacks[id]=function(value){NativeNotification.permission=value;" +
+            "if(typeof callback==='function')callback(value);resolve(value);};" +
+            "if(window.KermyNotifications)window.KermyNotifications.requestPermission(id);" +
+            "else callbacks[id]('denied');});};" +
+            "NativeNotification.prototype.close=function(){};" +
+            "try{Object.defineProperty(window,'Notification',{value:NativeNotification,writable:true,configurable:true});}" +
+            "catch(e){window.Notification=NativeNotification;}" +
+            "}catch(e){}})();";
+        if (Build.VERSION.SDK_INT >= 19) target.evaluateJavascript(script, null);
+        else target.loadUrl("javascript:" + script);
+    }
+
+    private boolean notificationsAllowed() {
+        NotificationManager manager = (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        return Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void finishNotificationPermissionRequest(boolean granted) {
+        final String callback = pendingNotificationPermissionCallback;
+        pendingNotificationPermissionCallback = null;
+        if (callback == null || web == null) return;
+        String value = granted ? "granted" : "denied";
+        String script = "(function(){var c=window.__kermyNotificationCallbacks&&window.__kermyNotificationCallbacks[" +
+            JSONObject.quote(callback) + "];if(c){delete window.__kermyNotificationCallbacks[" +
+            JSONObject.quote(callback) + "];c(" + JSONObject.quote(value) + ");}})();";
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+        else web.loadUrl("javascript:" + script);
+    }
+
+    private final class WebNotificationBridge {
+        @JavascriptInterface public String permission() {
+            return notificationsAllowed() ? "granted" : "denied";
+        }
+
+        @JavascriptInterface public void requestPermission(final String callback) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (notificationsAllowed()) {
+                        finishNotificationPermissionFor(callback, true);
+                    } else if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        pendingNotificationPermissionCallback = callback;
+                        requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS },
+                            REQUEST_NOTIFICATION_PERMISSION);
+                    } else {
+                        finishNotificationPermissionFor(callback, false);
+                        Toast.makeText(WebAppActivity.this,
+                            "Enable notifications for Kermy in Android settings", Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface public void show(final String title, final String body, final String tag) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (!notificationsAllowed()) return;
+                    NotificationManager manager = (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (manager == null) return;
+                    final String channel = "web_notifications";
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        NotificationChannel notificationChannel = new NotificationChannel(
+                            channel, "Website notifications", NotificationManager.IMPORTANCE_DEFAULT);
+                        manager.createNotificationChannel(notificationChannel);
+                    }
+                    Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                        ? new Notification.Builder(WebAppActivity.this, channel)
+                        : new Notification.Builder(WebAppActivity.this);
+                    String safeTitle = title == null || title.trim().isEmpty() ? "Website notification" : title;
+                    String safeBody = body == null ? "" : body;
+                    builder.setSmallIcon(android.R.drawable.stat_notify_chat)
+                        .setContentTitle(safeTitle).setContentText(safeBody)
+                        .setStyle(new Notification.BigTextStyle().bigText(safeBody))
+                        .setAutoCancel(true);
+                    int id = tag == null || tag.isEmpty() ? (int)(System.currentTimeMillis() & 0x7fffffff) : tag.hashCode();
+                    manager.notify(id, builder.build());
+                }
+            });
+        }
+    }
+
+    private void finishNotificationPermissionFor(final String callback, final boolean granted) {
+        if (callback == null || web == null) return;
+        String value = granted ? "granted" : "denied";
+        String script = "(function(){var c=window.__kermyNotificationCallbacks&&window.__kermyNotificationCallbacks[" +
+            JSONObject.quote(callback) + "];if(c){delete window.__kermyNotificationCallbacks[" +
+            JSONObject.quote(callback) + "];c(" + JSONObject.quote(value) + ");}})();";
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(script, null);
+        else web.loadUrl("javascript:" + script);
+    }
+
     private final class DownloadBridge {
         @JavascriptInterface public void saveDataUrl(String dataUrl, String filename, String mimeType) {
             if (SystemClock.elapsedRealtime() - lastWebTouchTime > 30000) {
@@ -882,6 +987,10 @@ public class WebAppActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 8203) return;
+        if (requestCode == REQUEST_NOTIFICATION_PERMISSION) {
+            finishNotificationPermissionRequest(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         if (requestCode == REQUEST_DOWNLOAD_PERMISSION) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 if (pendingBlobData != null) {
